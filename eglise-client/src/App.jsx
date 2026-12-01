@@ -30,17 +30,17 @@ import RelationshipAddPage from "./pages/RelationshipAddPage";
 import RelationshipViewPage from "./pages/RelationshipViewPage";
 import RelationshipEditPage from "./pages/RelationshipEditPage";
 
-import FamilyHeadDashboard from "./pages/FamilyHeadDashboard";
+import FamilyHeadDashboard from "./pages/Familyheaddashboard.jsx";
 
 // Family Head Pages
-import RegisterFamilyHeadPage from "./pages/RegisterFamilyHeadPage";
-import FamilyHeadDetailsPage from "./pages/FamilyHeadDetailsPage";
+import RegisterFamilyHeadPage from "./pages/Registerfamilyheadpage.jsx";
+import FamilyHeadDetailsPage from "./pages/Familyheaddetailspage.jsx";
 import EditFamilyHeadPage from "./pages/Editfamilyheadpage";
 
 // Member Pages
 import MemberListUnderHeadPage from "./pages/MemberListUnderHeadPage";
-import AddMemberPage from "./pages/AddMemberPage";
-import EditMemberPage from "./pages/EditMemberPage";
+import AddMemberPage from "./pages/Addmemberpage.jsx";
+import EditMemberPage from "./pages/Editmemberpage.jsx";
 import MemberDetailPage from "./pages/MemberDetailPage";
 import FamilyHeadPrintPreviewPage from "./pages/FamilyHeadPrintPreviewPage";
 

@@ -653,7 +653,9 @@ const MarriageAddPage = () => {
 
     const payload = {
       marriage_type: formData.marriage_type,
-      date: formData.date,
+      date: isTransferBride
+      ? formData.date?.slice(0, 10)
+      : formData.date,
 
       groom_member: toNumberOrNull(formData.groom_member),
       bride_member: toNumberOrNull(formData.bride_member),

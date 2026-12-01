@@ -474,7 +474,7 @@ const SubscriptionAddPage = () => {
   const [selectedChurch, setSelectedChurch] = useState(null);
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [billingCycle, setBillingCycle] = useState("YEARLY");
-  const durationMonths = 12;
+  const durationMonths = billingCycle === "MONTHLY" ? 1 : 12;
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -585,9 +585,15 @@ const SubscriptionAddPage = () => {
       });
 
       if (response && response.data && response.data.subscription_id) {
-        navigate(`/admin/subscriptions/${response.data.subscription_id}`);
+        navigate("/admin/payments/add", {
+          state: {
+            churchId: selectedChurch.id,
+            subscriptionId: response.data.subscription_id,
+            amount: response.data.amount,
+          },
+        });
       } else {
-        navigate("/admin/subscriptions");
+        throw new Error("Subscription created, but subscription ID was not returned.");
       }
     } catch (error) {
       console.error("Error creating subscription:", error);
@@ -745,7 +751,7 @@ const SubscriptionAddPage = () => {
                     </Button>
                   </HStack>
                   <Text fontSize="xs" color="gray.500" mt={1}>
-                    {billingCycle === "MONTHLY" ? "Billed monthly" : "Billed annually"} • 12 months duration
+                    {billingCycle === "MONTHLY" ? "Billed monthly" : "Billed annually"} • {durationMonths} {durationMonths === 1 ? "month" : "months"} duration
                   </Text>
                 </GridItem>
               </Grid>

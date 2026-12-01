@@ -1,4 +1,4 @@
-// src/admin/pages/PaymentAddPage.jsx
+﻿// src/admin/pages/PaymentAddPage.jsx
 
 import React, {
   useEffect,
@@ -318,7 +318,7 @@ const ChurchDropdown = ({
                       {option.name}
                     </Text>
                     <Text fontSize="xs" color="gray.500">
-                      {option.code} • {option.city || "No city"}
+                      {option.code} â€¢ {option.city || "No city"}
                     </Text>
                   </Flex>
                   {Number(option.id) === Number(value) && (
@@ -381,8 +381,8 @@ const SubscriptionDropdown = ({
         <Flex align="center" gap={2} flex="1" overflow="hidden">
           <Icon as={LuSearch} color="gray.400" boxSize={4} flexShrink={0} />
           <Text fontSize="sm" fontWeight="600" color="#333" noOfLines={1}>
-            {selectedOption.subscription_code || `SUB-${selectedOption.id}`} ·{" "}
-            {selectedOption.package_name} · {cycleLabel}
+            {selectedOption.subscription_code || `SUB-${selectedOption.id}`} Â·{" "}
+            {selectedOption.package_name} Â· {cycleLabel}
           </Text>
         </Flex>
       );
@@ -476,10 +476,10 @@ const SubscriptionDropdown = ({
                     color={Number(option.id) === Number(value) ? primaryMaroon : "gray.700"}
                     fontWeight={Number(option.id) === Number(value) ? "600" : "500"}
                   >
-                    {option.subscription_code || `SUB-${option.id}`} · {option.package_name}
+                    {option.subscription_code || `SUB-${option.id}`} Â· {option.package_name}
                   </Text>
                   <Text fontSize="xs" color="gray.500">
-                    {cycleLabel} • {option.capacity || option.member_limit || 0} members
+                    {cycleLabel} â€¢ {option.capacity || option.member_limit || 0} members
                   </Text>
                 </Flex>
 
@@ -590,7 +590,7 @@ const PaymentAddPage = () => {
   const paymentStatuses = [
     { value: "PAID", label: "Paid", color: "#38a169" },
     { value: "UNPAID", label: "Unpaid", color: "#e53e3e" },
-    { value: "CANCELLED", label: "Cancelled", color: "#a0aec0" },
+   
   ];
 
   /* =========================================================
@@ -888,7 +888,7 @@ const PaymentAddPage = () => {
     }).format(Number(amount) || 0);
 
   const formatDate = (dateString) => {
-    if (!dateString) return "—";
+    if (!dateString) return "â€”";
     const date = new Date(dateString);
     return date.toLocaleDateString("en-US", { day: "2-digit", month: "short", year: "numeric" });
   };
@@ -904,9 +904,9 @@ const PaymentAddPage = () => {
       ? new Date(selectedSubscription.end_date)
       : null;
 
-    if (endDate) return `${formatDate(startDate)} – ${formatDate(endDate)}`;
+    if (endDate) return `${formatDate(startDate)} â€“ ${formatDate(endDate)}`;
 
-    return `${formatDate(startDate)} – ${selectedSubscription.duration_months || 12} months`;
+    return `${formatDate(startDate)} â€“ ${selectedSubscription.duration_months || 12} months`;
   };
 
   const getCalculationBreakdown = () => {
@@ -964,6 +964,11 @@ const PaymentAddPage = () => {
       data.append("payment_method", formData.payment_method);
       data.append("payment_date", formData.payment_date);
       data.append("status", formData.status);
+      data.append(
+        "mark_as_paid",
+        formData.status === "PAID" ? "true" : "false"
+      );
+
       data.append("transaction_id", formData.transaction_id);
       data.append("note", formData.notes || "");
 
@@ -1258,7 +1263,7 @@ const PaymentAddPage = () => {
                         disabled={!selectedTaxType || availableTaxRates.length === 0}
                       >
                         {availableTaxRates.length === 0 ? (
-                          <option value="">—</option>
+                          <option value="">â€”</option>
                         ) : (
                           availableTaxRates.map((rate) => (
                             <option key={rate.id} value={rate.id}>
@@ -1289,7 +1294,7 @@ const PaymentAddPage = () => {
                           color="gray.500"
                           zIndex={1}
                         >
-                          ₹
+                          â‚¹
                         </Text>
                         <Input
                           type="number"
@@ -1504,24 +1509,24 @@ const PaymentAddPage = () => {
                   </HStack>
 
                   <VStack spacing={0} align="stretch" divider={<Box borderBottom="1px solid" borderColor="gray.100" />}>
-                    <SummaryRow label="Church" value={selectedChurch?.name || "—"} />
+                    <SummaryRow label="Church" value={selectedChurch?.name || "â€”"} />
                     <SummaryRow
                       label="Subscription ID"
                       value={
                         selectedSubscription
                           ? selectedSubscription.subscription_code || `SUB-${selectedSubscription.id}`
-                          : "—"
+                          : "â€”"
                       }
                     />
-                    <SummaryRow label="Package" value={selectedSubscription?.package_name || "—"} />
-                    <SummaryRow label="Billing Cycle" value={breakdown?.cycleDisplay || "—"} />
+                    <SummaryRow label="Package" value={selectedSubscription?.package_name || "â€”"} />
+                    <SummaryRow label="Billing Cycle" value={breakdown?.cycleDisplay || "â€”"} />
                     <SummaryRow
                       label="Member Limit"
-                      value={breakdown ? breakdown.capacity.toLocaleString("en-IN") : "—"}
+                      value={breakdown ? breakdown.capacity.toLocaleString("en-IN") : "â€”"}
                     />
                     <SummaryRow
                       label={breakdown?.rateDisplay || "Rate per Member"}
-                      value={breakdown ? formatCurrencyStatic(breakdown.rate) : "—"}
+                      value={breakdown ? formatCurrencyStatic(breakdown.rate) : "â€”"}
                     />
                   </VStack>
                 </Box>
@@ -1565,7 +1570,7 @@ const PaymentAddPage = () => {
                   <VStack spacing={0} align="stretch">
                     <SummaryRow label="Previously Paid" value={formatCurrencyStatic(previouslyPaid)} />
                     <SummaryRow label="Amount Due" value={formatCurrencyStatic(amountDue)} valueColor={deepMaroon} />
-                    <SummaryRow label="Currency" value="INR (₹)" />
+                    <SummaryRow label="Currency" value="INR (â‚¹)" />
                   </VStack>
 
                   <Text fontSize="xs" color="gray.400" mt={2}>
@@ -1599,3 +1604,5 @@ const PaymentAddPage = () => {
 };
 
 export default PaymentAddPage;
+
+

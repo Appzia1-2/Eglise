@@ -1,97 +1,150 @@
 // src/pages/reports/DeathCertificatePage.jsx
 
 import React, { useEffect, useState } from "react";
-import { Box } from "@chakra-ui/react";
 
 import CertificateShell from "./CertificateShell";
 import { pick, formatDate } from "./reportConfig";
-import { getMyChurch } from "../../api/registryServices"; // ✅ Import API
+import { getMyChurch } from "../../api/registryServices";
+
+// ============================================================
+// CONFIG
+// ============================================================
+
+// Crest image in /public (same file for all certificates).
+const LOGO_PATH = "/malankara-logo.png";
+
+const FONT_IMPORT =
+  "@import url('https://fonts.googleapis.com/css2?family=UnifrakturCook:wght@700&family=UnifrakturMaguntia&display=swap');";
 
 // ============================================================
 // COLORS
 // ============================================================
 const GOLD = "#C99A38";
-const BORDER_RED = "#D65A4A";
-const LIGHT_BORDER = "#D9B8A8";
-const PAPER = "#FFFDF8";
+const MAROON = "#4A1111";
+const TABLE_BORDER = "#BFAEA3";
+const PAPER = "#FFF9EE";
+
+// ============================================================
+// ORNAMENT TILES (SVG data-URIs for the scroll border)
+// ============================================================
+const svgUri = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
+const ORN_H = svgUri(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='34' height='12' viewBox='0 0 34 12'>
+    <path d='M0 6 C4 0,9 0,11 6 S19 12,23 6 S30 0,34 6' fill='none' stroke='#C0392B' stroke-width='1.2'/>
+    <path d='M0 6 C4 11,9 11,11 6 S19 1,23 6 S30 11,34 6' fill='none' stroke='#E0A090' stroke-width='0.8'/>
+    <circle cx='11' cy='6' r='1.5' fill='${GOLD}'/>
+    <circle cx='28' cy='6' r='1.5' fill='${GOLD}'/>
+  </svg>`
+);
+
+const ORN_V = svgUri(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='34' viewBox='0 0 12 34'>
+    <path d='M6 0 C0 4,0 9,6 11 S12 19,6 23 S0 30,6 34' fill='none' stroke='#C0392B' stroke-width='1.2'/>
+    <path d='M6 0 C11 4,11 9,6 11 S1 19,6 23 S11 30,6 34' fill='none' stroke='#E0A090' stroke-width='0.8'/>
+    <circle cx='6' cy='11' r='1.5' fill='${GOLD}'/>
+    <circle cx='6' cy='28' r='1.5' fill='${GOLD}'/>
+  </svg>`
+);
+
+const BLACKLETTER = `"UnifrakturCook","UnifrakturMaguntia","Old English Text MT","Lucida Blackletter",Georgia,serif`;
 
 // ============================================================
 // STYLES (scoped with .dc- prefix so nothing leaks)
 // ============================================================
 const STYLES = `
-  .dc-page{width:210mm;height:297mm;min-height:297mm;position:relative;overflow:hidden;
-    margin:0 auto;padding:11mm 13mm;box-sizing:border-box;color:#171717;
-    background:radial-gradient(circle at center,rgba(190,145,70,.025),transparent 45%),${PAPER};
-    font-family:Georgia,"Times New Roman",serif;}
+  ${FONT_IMPORT}
+
+  .dc-page{
+    width:210mm;height:297mm;min-height:297mm;position:relative;overflow:hidden;
+    margin:0 auto;box-sizing:border-box;color:#1a1a1a;
+    background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.7),transparent 60%),${PAPER};
+    font-family:Georgia,"Times New Roman",serif;
+  }
   .dc-page *{box-sizing:border-box;}
 
-  .dc-outer{position:absolute;inset:5mm;border:1.5px solid ${BORDER_RED};pointer-events:none;z-index:20;}
-  .dc-outer::before{content:"";position:absolute;inset:4px;border:1px solid rgba(214,90,74,.45);}
-  .dc-inner{position:absolute;inset:8mm;border:1.8px solid #B92323;pointer-events:none;z-index:19;}
-  .dc-inner::before{content:"";position:absolute;inset:4px;border:1px solid ${GOLD};}
+  /* ---------- FRAME ---------- */
+  .dc-orn{position:absolute;z-index:20;pointer-events:none;}
+  .dc-orn-top,.dc-orn-bottom{left:4.5mm;right:4.5mm;height:12px;background-image:${ORN_H};
+    background-repeat:repeat-x;background-position:center;}
+  .dc-orn-top{top:4.5mm;} .dc-orn-bottom{bottom:4.5mm;}
+  .dc-orn-left,.dc-orn-right{top:4.5mm;bottom:4.5mm;width:12px;background-image:${ORN_V};
+    background-repeat:repeat-y;background-position:center;}
+  .dc-orn-left{left:4.5mm;} .dc-orn-right{right:4.5mm;}
+  .dc-frame-thin{position:absolute;inset:8.8mm;border:1px solid #D9786A;z-index:19;pointer-events:none;}
+  .dc-frame-thick{position:absolute;inset:10.2mm;border:2.2px solid #B40000;z-index:19;pointer-events:none;}
 
-  .dc-corner{position:absolute;z-index:25;width:34px;height:34px;display:flex;
-    justify-content:center;align-items:center;color:${BORDER_RED};font-size:24px;line-height:1;pointer-events:none;}
-  .dc-corner.tl{top:5.5mm;left:5.5mm;}
-  .dc-corner.tr{top:5.5mm;right:5.5mm;transform:scaleX(-1);}
-  .dc-corner.bl{bottom:5.5mm;left:5.5mm;transform:scaleY(-1);}
-  .dc-corner.br{bottom:5.5mm;right:5.5mm;transform:scale(-1);}
+  /* ---------- HEADER ---------- */
+  .dc-header{position:relative;z-index:10;margin:0 16mm;padding-top:15mm;
+    display:grid;grid-template-columns:40mm 1fr 13mm;align-items:center;}
+  .dc-logo-wrap{padding-left:9mm;}
+  .dc-logo-img{width:30mm;height:auto;display:block;}
+  .dc-church{text-align:center;}
+  .dc-church-name{color:${MAROON};font-family:${BLACKLETTER};font-size:38px;line-height:1.02;
+    font-weight:700;white-space:nowrap;}
 
-  .dc-header{position:relative;z-index:10;margin-top:5mm;width:100%;display:flex;justify-content:center;}
-  .dc-header-inner{width:100%;display:grid;grid-template-columns:75px 1fr 75px;align-items:center;min-height:28mm;}
-  .dc-church{text-align:center;padding:0 5px;}
-  .dc-church-name,.dc-church-sub{color:#4A1111;font-weight:700;line-height:1.05;white-space:nowrap;
-    font-family:"Old English Text MT","UnifrakturCook","Lucida Blackletter",Georgia,serif;}
-  .dc-church-name{font-size:27px;letter-spacing:.1px;}
-  .dc-church-sub{font-size:24px;margin-top:2px;}
+  /* ---------- BANNER ---------- */
+  .dc-title-area{position:relative;z-index:10;margin-top:3.5mm;display:flex;justify-content:center;}
+  .dc-banner-outer,.dc-banner-inner{
+    clip-path:polygon(0 50%,2.2% 12%,4% 0,96% 0,97.8% 12%,100% 50%,97.8% 88%,96% 100%,4% 100%,2.2% 88%);
+    display:flex;align-items:center;justify-content:center;}
+  .dc-banner-outer{width:128mm;height:14.5mm;background:${GOLD};}
+  .dc-banner-inner{width:calc(100% - 4px);height:calc(100% - 4px);color:#fff;
+    background:linear-gradient(to bottom,#A80F1F,#7E0A16);}
+  .dc-banner-text{font-family:${BLACKLETTER};font-size:29px;line-height:1;font-weight:700;
+    white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.35);}
 
-  .dc-title-area{position:relative;z-index:10;margin-top:4mm;text-align:center;}
-  .dc-banner{position:relative;display:inline-flex;align-items:center;justify-content:center;
-    min-width:107mm;height:15mm;padding:2px 20px;color:#fff;border:2px solid ${GOLD};border-radius:2px;
-    background:linear-gradient(to bottom,#B30D0D,#8F0000);box-shadow:inset 0 0 0 1px #650000;}
-  .dc-banner::before,.dc-banner::after{content:"";position:absolute;top:2px;width:17px;height:calc(100% - 4px);
-    background:linear-gradient(to bottom,#B30D0D,#8F0000);border-top:2px solid ${GOLD};border-bottom:2px solid ${GOLD};}
-  .dc-banner::before{left:-11px;transform:skewX(-18deg);}
-  .dc-banner::after{right:-11px;transform:skewX(18deg);}
-  .dc-banner-text{position:relative;z-index:2;font-size:21px;line-height:1;font-weight:700;letter-spacing:.2px;
-    white-space:nowrap;font-family:"Old English Text MT","UnifrakturCook","Lucida Blackletter",Georgia,serif;}
+  /* ---------- WATERMARK ---------- */
+  .dc-watermark{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:105mm;
+    opacity:.07;z-index:1;pointer-events:none;}
+  .dc-watermark img{width:100%;display:block;}
 
-  .dc-content{position:relative;z-index:5;margin:5mm 8mm 0;}
+  /* ---------- CONTENT ---------- */
+  .dc-content{position:relative;z-index:5;margin:5mm 16mm 0;}
 
-  .dc-top-table{width:88%;margin:0 auto 3.5mm;border-collapse:collapse;table-layout:fixed;font-size:12.5px;}
-  .dc-top-table td{border:1px solid ${LIGHT_BORDER};padding:5px 8px;vertical-align:middle;height:10mm;}
-  .dc-top-label{width:32mm;font-weight:700;white-space:nowrap;}
-  .dc-top-value{font-weight:500;padding-left:10px !important;}
+  .dc-top-block{display:flex;align-items:center;}
+  .dc-slno-side{width:19mm;flex-shrink:0;display:flex;align-items:center;justify-content:flex-start;padding-left:2mm;}
+  .dc-regno-side{width:16mm;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+    position:relative;top:-3mm;}
+  .dc-vert{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:6px;
+    white-space:nowrap;font-size:12px;}
+  .dc-top-block table{flex:1;width:auto;}
 
-  .dc-details{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;}
-  .dc-details td{border:1px solid ${LIGHT_BORDER};padding:5px 7px;vertical-align:middle;}
-  .dc-label{width:42mm;font-weight:700;line-height:1.15;}
-  .dc-value{font-weight:500;line-height:1.25;padding-left:10px !important;}
-  .dc-name-row td{height:11mm;}
-  .dc-age-row td{height:16mm;}
-  .dc-address-row td{height:26mm;line-height:1.45;}
-  .dc-normal-row td{height:10mm;}
-  .dc-date-row td{height:9mm;}
-  .dc-age-number{width:15mm;text-align:center;font-size:12px;}
-  .dc-sex-sep{width:14mm;text-align:center;font-size:12px;font-weight:600;}
-  .dc-sex-cell{width:31mm;white-space:nowrap;text-align:center;font-size:11.5px;}
+  .dc-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;}
+  .dc-table td{border:1px solid ${TABLE_BORDER};padding:4px 8px;vertical-align:middle;height:11mm;
+    font-weight:400;background:rgba(255,253,248,.35);word-wrap:break-word;}
+  .dc-table td.val{padding-left:15px;}
 
-  .dc-watermark{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%);width:92mm;height:92mm;
-    border:1.5px solid rgba(155,30,30,.045);border-radius:50%;display:flex;align-items:center;
-    justify-content:center;z-index:1;pointer-events:none;opacity:.75;}
-  .dc-watermark::before{content:"✠";font-size:125px;color:rgba(155,30,30,.035);}
-  .dc-watermark-text{position:absolute;bottom:24px;font-size:7px;color:rgba(155,30,30,.045);
-    letter-spacing:1.3px;white-space:nowrap;}
+  .dc-gap{height:4mm;}
+  .dc-table tr.name-row td{height:12.5mm;}
+  .dc-table tr.age-row td{height:13mm;}
+  .dc-table td.age-cell{text-align:center;padding:4px 2px;}
+  .dc-table tr.addr-row td{height:32mm;}
+  .dc-table td.addr-val{white-space:pre-line;line-height:1.5;}
 
-  .dc-certify{position:relative;z-index:5;text-align:center;margin:4mm 9mm 0;font-size:11.5px;line-height:1.45;}
-  .dc-gap{height:24mm;position:relative;z-index:5;}
+  .dc-dob{display:flex;align-items:center;padding-left:26px;}
+  .dc-dob .box{display:inline-block;text-align:center;}
+  .dc-dob .d,.dc-dob .m{width:26px;} .dc-dob .y{width:44px;}
+  .dc-dob .sep{display:inline-block;width:38px;text-align:center;}
+  .dc-table td.sex-cell{padding-left:16px;}
+  .dc-table td.sex-cell .sex-val{margin-left:22px;}
 
-  .dc-footer{position:relative;z-index:5;margin:0 9mm;}
-  .dc-footer-grid{display:grid;grid-template-columns:1.05fr .7fr 1.25fr;gap:8px;align-items:end;}
-  .dc-footer-item{font-size:10.5px;line-height:1.3;}
-  .dc-footer-center,.dc-footer-right{text-align:center;}
-  .dc-footer-label{font-size:10px;font-weight:500;line-height:1.25;}
-  .dc-footer-date{margin-top:6px;font-size:10.5px;}
+  .dc-second td.val{padding-left:24px;}
+  .dc-second tr.house-row td{height:16mm;}
+  .dc-second td.house-lbl{font-size:13px;line-height:1.3;}
+
+  /* ---------- CERTIFY + FOOTER ---------- */
+  .dc-certify{position:relative;z-index:5;text-align:center;margin:5mm 14mm 0;font-size:14px;line-height:1.5;}
+
+  .dc-footer{position:absolute;z-index:5;left:17mm;right:16.5mm;bottom:34mm;
+    display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;}
+  .dc-footer-left{font-size:13.5px;line-height:1.25;}
+  .dc-footer-left .row{display:flex;align-items:baseline;margin-bottom:6px;}
+  .dc-footer-left .k{width:17.5mm;}
+  .dc-footer-left .v{font-size:12px;}
+  .dc-footer-center{text-align:center;font-size:12.5px;padding-bottom:2px;}
+  .dc-footer-right{display:flex;justify-content:flex-end;}
+  .dc-sign{width:58mm;text-align:center;border-top:1px solid #444;padding-top:6px;font-size:12px;}
 
   @media print{
     .dc-page{margin:0 !important;width:210mm;height:297mm;box-shadow:none !important;}
@@ -109,28 +162,28 @@ const cap = (v) =>
     ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()
     : v;
 
-// DD:MM:YYYY
-const formatDOB = (value) => {
-  if (!value || value === "-") return "--:--:----";
+const getDobTriplet = (value) => {
+  const blank = { dd: "--", mm: "--", yyyy: "----" };
+  if (!value || value === "-") return blank;
   const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  const dd = String(d.getDate()).padStart(2, "0");
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  return `${dd}:${mm}:${d.getFullYear()}`;
+  if (Number.isNaN(d.getTime())) return blank;
+  return {
+    dd: String(d.getDate()).padStart(2, "0"),
+    mm: String(d.getMonth() + 1).padStart(2, "0"),
+    yyyy: String(d.getFullYear()),
+  };
 };
 
 // ============================================================
 // PAGE
 // ============================================================
 const DeathCertificatePage = () => {
-  // ✅ NEW: State to hold fetched church data
   const [churchData, setChurchData] = useState({
     name: "",
     city: "",
     diocese: "",
   });
 
-  // ✅ NEW: Fetch Church & Diocese details on mount
   useEffect(() => {
     const fetchChurchInfo = async () => {
       try {
@@ -149,22 +202,29 @@ const DeathCertificatePage = () => {
     fetchChurchInfo();
   }, []);
 
+  // Absolute URL so the crest also loads in the print window / PDF capture
+  const logoUrl =
+    typeof window !== "undefined"
+      ? new URL(LOGO_PATH, window.location.origin).href
+      : LOGO_PATH;
+
   return (
     <CertificateShell type="death">
       {(r) => {
         const name = clean(pick(r, ["name", "member_name", "deceased_name"]));
-        
-        // ✅ ROBUST FALLBACKS FOR PARISH & DIOCESE
-        const diocese = clean(
-          pick(r, ["diocese_name"]) || churchData.diocese
-        );
-        const church = clean(
-          pick(r, ["church_name"]) || churchData.name
-        );
+
+        const diocese = clean(pick(r, ["diocese_name"]) || churchData.diocese);
+        const church = clean(pick(r, ["church_name"]) || churchData.name);
         const churchCity = pick(r, ["place", "church_city"]) || churchData.city;
+
+        const slNo = clean(pick(r, ["sl_no", "id"]));
+        const regNo = clean(
+          pick(r, ["register_number", "reg_no", "registration_number"])
+        );
 
         const age = clean(pick(r, ["age_at_death", "age"]));
         const dob = pick(r, ["date_of_birth", "dob"], null);
+        const dobT = getDobTriplet(dob);
         const gender = clean(cap(pick(r, ["gender"])));
         const address = clean(pick(r, ["address", "member_address"]));
         const houseNo = clean(
@@ -186,97 +246,154 @@ const DeathCertificatePage = () => {
             <style>{STYLES}</style>
 
             <div className="cert-box dc-page">
-              <div className="dc-outer" />
-              <div className="dc-inner" />
-              <div className="dc-corner tl">❧</div>
-              <div className="dc-corner tr">❧</div>
-              <div className="dc-corner bl">❧</div>
-              <div className="dc-corner br">❧</div>
+              {/* ORNAMENTAL FRAME */}
+              <div className="dc-orn dc-orn-top" />
+              <div className="dc-orn dc-orn-bottom" />
+              <div className="dc-orn dc-orn-left" />
+              <div className="dc-orn dc-orn-right" />
+              <div className="dc-frame-thin" />
+              <div className="dc-frame-thick" />
+
+              {/* WATERMARK */}
+              <div className="dc-watermark">
+                <img
+                  src={logoUrl}
+                  alt=""
+                  crossOrigin="anonymous"
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
+                />
+              </div>
 
               {/* HEADER */}
               <div className="dc-header">
-                <div className="dc-header-inner">
-                  <div />
-                  <div className="dc-church">
-                    <div className="dc-church-name">Malankara Orthodox</div>
-                    <div className="dc-church-sub">Syrian Church</div>
-                  </div>
-                  <div />
+                <div className="dc-logo-wrap">
+                  <img
+                    className="dc-logo-img"
+                    src={logoUrl}
+                    alt="Church crest"
+                    crossOrigin="anonymous"
+                    onError={(e) => {
+                      e.currentTarget.style.visibility = "hidden";
+                    }}
+                  />
                 </div>
+                <div className="dc-church">
+                  <div className="dc-church-name">Malankara Orthodox</div>
+                  <div className="dc-church-name">Syrian Church</div>
+                </div>
+                <div />
               </div>
 
               {/* TITLE */}
               <div className="dc-title-area">
-                <div className="dc-banner">
-                  <div className="dc-banner-text">Death/Funeral Certificate</div>
+                <div className="dc-banner-outer">
+                  <div className="dc-banner-inner">
+                    <span className="dc-banner-text">Death/Funeral Certificate</span>
+                  </div>
                 </div>
               </div>
 
               {/* CONTENT */}
               <div className="dc-content">
-                <table className="dc-top-table">
+                {/* Sl. No. | Diocese / Parish | Reg. No. */}
+                <div className="dc-top-block">
+                  <div className="dc-slno-side">
+                    <div className="dc-vert">
+                      <span>Sl. No.</span>
+                      <span>{slNo}</span>
+                    </div>
+                  </div>
+
+                  <table className="dc-table">
+                    <colgroup>
+                      <col style={{ width: "19%" }} />
+                      <col style={{ width: "81%" }} />
+                    </colgroup>
+                    <tbody>
+                      <tr>
+                        <td>Diocese</td>
+                        <td className="val">{diocese}</td>
+                      </tr>
+                      <tr>
+                        <td>Parish</td>
+                        <td className="val">{church}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div className="dc-regno-side">
+                    <div className="dc-vert">
+                      <span>Reg. No.</span>
+                      <span>{regNo}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="dc-gap" />
+
+                {/* MAIN DETAILS */}
+                <table className="dc-table">
+                  <colgroup>
+                    <col style={{ width: "26.4%" }} />
+                    <col style={{ width: "10.9%" }} />
+                    <col style={{ width: "41.3%" }} />
+                    <col style={{ width: "21.4%" }} />
+                  </colgroup>
                   <tbody>
-                    <tr>
-                      <td className="dc-top-label">Diocese</td>
-                      <td className="dc-top-value">{diocese}</td>
+                    <tr className="name-row">
+                      <td>Name</td>
+                      <td className="val" colSpan={3}>{name}</td>
                     </tr>
-                    <tr>
-                      <td className="dc-top-label">Parish</td>
-                      <td className="dc-top-value">{church}</td>
+
+                    <tr className="age-row">
+                      <td>Age, Date of Birth</td>
+                      <td className="age-cell">{age}</td>
+                      <td>
+                        <div className="dc-dob">
+                          <span className="box d">{dobT.dd}</span>
+                          <span className="sep">:</span>
+                          <span className="box m">{dobT.mm}</span>
+                          <span className="sep">:</span>
+                          <span className="box y">{dobT.yyyy}</span>
+                        </div>
+                      </td>
+                      <td className="sex-cell">
+                        Sex :<span className="sex-val">{gender}</span>
+                      </td>
+                    </tr>
+
+                    <tr className="addr-row">
+                      <td>Address</td>
+                      <td className="val addr-val" colSpan={3}>{address}</td>
                     </tr>
                   </tbody>
                 </table>
 
-                <div className="dc-watermark">
-                  <div className="dc-watermark-text">
-                    MALANKARA ORTHODOX SYRIAN CHURCH
-                  </div>
-                </div>
-
-                <table className="dc-details">
+                <table className="dc-table dc-second">
+                  <colgroup>
+                    <col style={{ width: "28.4%" }} />
+                    <col style={{ width: "71.6%" }} />
+                  </colgroup>
                   <tbody>
-                    <tr className="dc-name-row">
-                      <td className="dc-label">Name</td>
-                      <td className="dc-value" colSpan="6">{name}</td>
+                    <tr className="house-row">
+                      <td className="house-lbl">House No. in the Church Register</td>
+                      <td className="val">{houseNo}</td>
                     </tr>
-
-                    <tr className="dc-age-row">
-                      <td className="dc-label">Age, Date of Birth</td>
-                      <td className="dc-age-number">{age}</td>
-                      <td className="dc-value" colSpan="3" style={{ textAlign: "center" }}>
-                        {formatDOB(dob)}
-                      </td>
-                      <td className="dc-sex-sep">Sex :</td>
-                      <td className="dc-sex-cell">{gender}</td>
+                    <tr>
+                      <td>Date of Death</td>
+                      <td className="val">{diedRaw ? formatDate(diedRaw) : "N/A"}</td>
                     </tr>
-
-                    <tr className="dc-address-row">
-                      <td className="dc-label">Address</td>
-                      <td className="dc-value" colSpan="6">{address}</td>
-                    </tr>
-
-                    <tr className="dc-normal-row">
-                      <td className="dc-label">House No. in the Church Register</td>
-                      <td className="dc-value" colSpan="6">{houseNo}</td>
-                    </tr>
-
-                    <tr className="dc-date-row">
-                      <td className="dc-label">Date of Death</td>
-                      <td className="dc-value" colSpan="6">
-                        {diedRaw ? formatDate(diedRaw) : "N/A"}
-                      </td>
-                    </tr>
-
-                    <tr className="dc-date-row">
-                      <td className="dc-label">Date of Funeral</td>
-                      <td className="dc-value" colSpan="6">
+                    <tr>
+                      <td>Date of Funeral</td>
+                      <td className="val">
                         {funeralRaw ? formatDate(funeralRaw) : "N/A"}
                       </td>
                     </tr>
-
-                    <tr className="dc-date-row">
-                      <td className="dc-label">Chief Celebrant</td>
-                      <td className="dc-value" colSpan="6">
+                    <tr>
+                      <td>Chief Celebrant</td>
+                      <td className="val">
                         {celebrant === "N/A" ? celebrant : `Rev. Fr. ${celebrant}`}
                       </td>
                     </tr>
@@ -291,31 +408,27 @@ const DeathCertificatePage = () => {
                 Funeral Register maintained at this Parish.
               </div>
 
-              <div className="dc-gap" />
-
               {/* FOOTER */}
               <div className="dc-footer">
-                <div className="dc-footer-grid">
-                  <div className="dc-footer-item">
-                    <strong>Place :</strong> {clean(churchCity)}
-                    <div className="dc-footer-date">
-                      <strong>Date :</strong>{" "}
+                <div className="dc-footer-left">
+                  <div className="row">
+                    <span className="k">Place :</span>
+                    <span className="v">{clean(churchCity)}</span>
+                  </div>
+                  <div className="row">
+                    <span className="k">Date :</span>
+                    <span className="v">
                       {funeralRaw || diedRaw
                         ? formatDate(funeralRaw || diedRaw)
                         : "N/A"}
-                    </div>
+                    </span>
                   </div>
+                </div>
 
-                  <div className="dc-footer-item dc-footer-center">
-                    <div className="dc-footer-label">SEAL</div>
-                  </div>
+                <div className="dc-footer-center">SEAL</div>
 
-                  <div className="dc-footer-item dc-footer-right">
-                    <div className="dc-footer-label">
-                      <br />
-                      Name and Signature of Vicar
-                    </div>
-                  </div>
+                <div className="dc-footer-right">
+                  <div className="dc-sign">Name and Signature of Vicar</div>
                 </div>
               </div>
             </div>

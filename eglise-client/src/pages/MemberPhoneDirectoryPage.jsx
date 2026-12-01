@@ -39,7 +39,7 @@ const formatPhone = (value) => {
 };
 
 // ============================================================
-// PRINT STYLES (ornate certificate layout - same as Age-wise)
+// PRINT STYLES
 // ============================================================
 
 const PRINT_STYLES = `
@@ -62,17 +62,22 @@ const PRINT_STYLES = `
     padding: 6mm 6mm 4mm;
     min-height: 277mm;
   }
+
   .print-frame::before {
     content: "";
     position: absolute;
-    top: 3px; left: 3px; right: 3px; bottom: 3px;
+    top: 3px;
+    left: 3px;
+    right: 3px;
+    bottom: 3px;
     border: 1px solid #D65A4A;
     pointer-events: none;
   }
 
   .print-corner {
     position: absolute;
-    width: 22px; height: 22px;
+    width: 22px;
+    height: 22px;
     color: #C99A38;
     font-size: 18px;
     line-height: 1;
@@ -81,6 +86,7 @@ const PRINT_STYLES = `
     justify-content: center;
     z-index: 5;
   }
+
   .print-corner.tl { top: 2px; left: 2px; }
   .print-corner.tr { top: 2px; right: 2px; transform: scaleX(-1); }
   .print-corner.bl { bottom: 2px; left: 2px; transform: scaleY(-1); }
@@ -93,8 +99,10 @@ const PRINT_STYLES = `
     padding: 0 2mm 4mm;
     border-bottom: 1.5px solid #8F0000;
   }
+
   .print-logo {
-    width: 56px; height: 56px;
+    width: 56px;
+    height: 56px;
     border-radius: 50%;
     border: 1.5px solid #8F0000;
     display: flex;
@@ -104,7 +112,9 @@ const PRINT_STYLES = `
     font-size: 26px;
     background: #FFFDF8;
   }
+
   .print-church-block { text-align: center; }
+
   .print-church {
     font-size: 20px;
     font-weight: 700;
@@ -112,6 +122,7 @@ const PRINT_STYLES = `
     letter-spacing: 1.5px;
     text-transform: uppercase;
   }
+
   .print-church-sub {
     font-size: 11px;
     color: #4A1111;
@@ -126,11 +137,13 @@ const PRINT_STYLES = `
     margin: 5mm 0 4mm;
     gap: 6px;
   }
+
   .print-title-flourish {
     color: #C99A38;
     font-size: 16px;
     line-height: 1;
   }
+
   .print-title-banner {
     background: linear-gradient(to bottom, #B30D0D, #8F0000);
     color: #ffffff;
@@ -142,6 +155,7 @@ const PRINT_STYLES = `
     border: 1.5px solid #C99A38;
     position: relative;
   }
+
   .print-title-banner::before,
   .print-title-banner::after {
     content: "";
@@ -153,8 +167,16 @@ const PRINT_STYLES = `
     border-top: 1.5px solid #C99A38;
     border-bottom: 1.5px solid #C99A38;
   }
-  .print-title-banner::before { left: -8px; transform: skewX(-18deg); }
-  .print-title-banner::after { right: -8px; transform: skewX(18deg); }
+
+  .print-title-banner::before {
+    left: -8px;
+    transform: skewX(-18deg);
+  }
+
+  .print-title-banner::after {
+    right: -8px;
+    transform: skewX(18deg);
+  }
 
   .print-table {
     width: 100%;
@@ -162,6 +184,7 @@ const PRINT_STYLES = `
     font-size: 10px;
     margin-top: 2mm;
   }
+
   .print-table th,
   .print-table td {
     border: 1px solid #8F0000;
@@ -170,6 +193,7 @@ const PRINT_STYLES = `
     text-align: center;
     color: #1A202C;
   }
+
   .print-table thead th {
     background: linear-gradient(to bottom, #A81616, #8F0000);
     color: #ffffff;
@@ -179,8 +203,12 @@ const PRINT_STYLES = `
     letter-spacing: 0.5px;
     height: 9mm;
   }
+
   .print-table tbody tr { height: 8mm; }
-  .print-table tbody tr:nth-child(even) { background: #FCF7F7; }
+
+  .print-table tbody tr:nth-child(even) {
+    background: #FCF7F7;
+  }
 
   .print-ward-row td {
     background: #F5E4E4 !important;
@@ -192,8 +220,13 @@ const PRINT_STYLES = `
     font-style: italic;
   }
 
-  .print-name { text-align: left !important; padding-left: 8px !important; }
+  .print-name {
+    text-align: left !important;
+    padding-left: 8px !important;
+  }
+
   .print-center { text-align: center; }
+
   .print-head-pill {
     display: inline-block;
     background: #FFF5F7;
@@ -221,13 +254,28 @@ const PRINT_STYLES = `
     border-top: 1px solid #D65A4A;
     font-style: italic;
   }
+
   .print-footer-center { font-style: italic; }
 
   @media print {
-    html, body { margin: 0; padding: 0; background: white; }
-    .print-page { margin: 0; box-shadow: none; padding: 8mm 8mm 4mm; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: white;
+    }
+
+    .print-page {
+      margin: 0;
+      box-shadow: none;
+      padding: 8mm 8mm 4mm;
+    }
+
     .print-frame { min-height: 281mm; }
-    @page { size: A4 portrait; margin: 0; }
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
   }
 `;
 
@@ -255,12 +303,15 @@ const MemberPhoneDirectoryPage = () => {
 
   const fetchList = async () => {
     setIsLoading(true);
+
     try {
       const params = {};
+
       if (nameFilter) params.name = nameFilter;
       if (phoneFilter) params.phone = phoneFilter;
 
       const res = await listMemberPhoneDirectory(params);
+
       setMembers(res.data?.members || []);
       setTotalMembers(res.data?.total_members || 0);
     } catch (err) {
@@ -273,7 +324,9 @@ const MemberPhoneDirectoryPage = () => {
   const fetchChurch = async () => {
     try {
       const res = await apiClient.get("/api/registry/my-church/");
+
       setChurchName(res.data?.name || "");
+
       setChurchAddress(
         res.data?.city
           ? `${res.data.city}${res.data.state ? ", " + res.data.state : ""}`
@@ -287,6 +340,7 @@ const MemberPhoneDirectoryPage = () => {
   useEffect(() => {
     fetchList();
     fetchChurch();
+
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -296,17 +350,23 @@ const MemberPhoneDirectoryPage = () => {
 
   useEffect(() => {
     const STYLE_ID = "phone-dir-print-styles";
+
     if (!document.getElementById(STYLE_ID)) {
       const tag = document.createElement("style");
       tag.id = STYLE_ID;
       tag.innerHTML = PRINT_STYLES;
       document.head.appendChild(tag);
     }
+
     return () => {
       const existing = document.getElementById(STYLE_ID);
       if (existing) existing.remove();
     };
   }, []);
+
+  // ==========================================================
+  // SEARCH
+  // ==========================================================
 
   const handleSearch = (e) => {
     e.preventDefault();
@@ -316,20 +376,23 @@ const MemberPhoneDirectoryPage = () => {
   const handleReset = () => {
     setNameFilter("");
     setPhoneFilter("");
+
     setTimeout(() => fetchList(), 0);
   };
 
   const hasActiveFilters = nameFilter || phoneFilter;
 
   // ==========================================================
-  // PRINT / PDF
+  // PRINT
   // ==========================================================
 
   const handlePrint = () => {
     const element = printRef.current;
+
     if (!element) return;
 
     const printWindow = window.open("", "_blank", "width=1200,height=1000");
+
     if (!printWindow) {
       alert("Please allow pop-ups to print the phone directory.");
       return;
@@ -343,12 +406,19 @@ const MemberPhoneDirectoryPage = () => {
           <meta charset="UTF-8">
           <style>
             * { box-sizing: border-box; margin: 0; padding: 0; }
+
             html, body {
-              margin: 0; padding: 0;
+              margin: 0;
+              padding: 0;
               background: white;
               font-family: Georgia, "Times New Roman", serif;
             }
-            @page { size: A4 portrait; margin: 0; }
+
+            @page {
+              size: A4 portrait;
+              margin: 0;
+            }
+
             ${PRINT_STYLES}
           </style>
         </head>
@@ -358,14 +428,21 @@ const MemberPhoneDirectoryPage = () => {
 
     printWindow.document.close();
     printWindow.focus();
+
     setTimeout(() => {
       printWindow.print();
       setTimeout(() => printWindow.close(), 300);
     }, 700);
   };
 
+  // ==========================================================
+  // PDF DOWNLOAD
+  // Same working pattern as MemberDirectoryPage.jsx
+  // ==========================================================
+
   const handleDownloadPDF = async () => {
     const element = printRef.current;
+
     if (!element) return;
 
     const fileName = `Phone-Directory-${new Date()
@@ -373,16 +450,17 @@ const MemberPhoneDirectoryPage = () => {
       .slice(0, 10)}.pdf`;
 
     const options = {
-      margin: 0,
+      margin: [8, 0, 8, 0],
       filename: fileName,
       image: { type: "jpeg", quality: 0.98 },
       html2canvas: {
-        scale: 3,
+        scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
-        allowTaint: true,
-        imageTimeout: 5000,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 794,
       },
       jsPDF: {
         orientation: "p",
@@ -390,7 +468,10 @@ const MemberPhoneDirectoryPage = () => {
         format: "a4",
         compress: true,
       },
-      pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+      pagebreak: {
+        mode: ["css", "legacy"],
+        avoid: "tr",
+      },
     };
 
     try {
@@ -402,24 +483,30 @@ const MemberPhoneDirectoryPage = () => {
   };
 
   // ==========================================================
-  // GROUP BY FAMILY (like Age-wise groups by ward)
+  // GROUP BY FAMILY
   // ==========================================================
 
   const groupedByFamily = React.useMemo(() => {
     const map = new Map();
+
     members.forEach((m) => {
       const key = m.family_name || "Unassigned Family";
+
       if (!map.has(key)) map.set(key, []);
+
       map.get(key).push(m);
     });
+
     return Array.from(map.entries()).map(([family, list]) => ({
       family,
-      members: list.sort((a, b) => (a.name || "").localeCompare(b.name || "")),
+      members: list.sort((a, b) =>
+        (a.name || "").localeCompare(b.name || "")
+      ),
     }));
   }, [members]);
 
   // ==========================================================
-  // PRINT MARKUP (ornate certificate, family-grouped)
+  // PRINT MARKUP
   // ==========================================================
 
   const renderPrintView = () => (
@@ -433,19 +520,28 @@ const MemberPhoneDirectoryPage = () => {
         {/* HEADER */}
         <div className="print-header">
           <div className="print-logo">✝</div>
+
           <div className="print-church-block">
-            <div className="print-church">{churchName || "Parish Name"}</div>
+            <div className="print-church">
+              {churchName || "Parish Name"}
+            </div>
+
             <div className="print-church-sub">
               {churchAddress || "Address of the Parish"}
             </div>
           </div>
+
           <div />
         </div>
 
         {/* TITLE */}
         <div className="print-title-row">
           <span className="print-title-flourish">❧</span>
-          <div className="print-title-banner">Phone Directory</div>
+
+          <div className="print-title-banner">
+            Phone Directory
+          </div>
+
           <span
             className="print-title-flourish"
             style={{ transform: "scaleX(-1)" }}
@@ -465,10 +561,14 @@ const MemberPhoneDirectoryPage = () => {
               <th style={{ width: "20%" }}>Phone</th>
             </tr>
           </thead>
+
           <tbody>
             {groupedByFamily.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ textAlign: "center", padding: 12 }}>
+                <td
+                  colSpan={5}
+                  style={{ textAlign: "center", padding: 12 }}
+                >
                   No members found.
                 </td>
               </tr>
@@ -489,18 +589,25 @@ const MemberPhoneDirectoryPage = () => {
                       <td className="print-center">
                         {gi + 1}.{i + 1}
                       </td>
+
                       <td className="print-name">
                         {m.name || "—"}
+
                         {m.is_family_head && (
-                          <span className="print-head-pill">HEAD</span>
+                          <span className="print-head-pill">
+                            HEAD
+                          </span>
                         )}
                       </td>
+
                       <td className="print-center">
                         {m.house_name || "—"}
                       </td>
+
                       <td className="print-center">
                         {formatPhone(m.mobile_no)}
                       </td>
+
                       <td className="print-center">
                         {formatPhone(m.phone_no)}
                       </td>
@@ -515,9 +622,11 @@ const MemberPhoneDirectoryPage = () => {
         {/* FOOTER */}
         <div className="print-footer">
           <span>Generated by Egliste</span>
+
           <span className="print-footer-center">
             Total Members: {totalMembers}
           </span>
+
           <span>Page 1 of 1</span>
         </div>
       </div>
@@ -529,19 +638,31 @@ const MemberPhoneDirectoryPage = () => {
   // ==========================================================
 
   return (
-    <Box bg="white" minH="100vh" display="flex" flexDirection="column">
+    <Box
+      bg="white"
+      minH="100vh"
+      display="flex"
+      flexDirection="column"
+    >
       <Box className="no-print">
         <Navbar />
       </Box>
 
-      <Container maxW="container.xl" flex="1" py={5} px={{ base: 4, md: 6 }}>
+      <Container
+        maxW="container.xl"
+        flex="1"
+        py={5}
+        px={{ base: 4, md: 6 }}
+      >
         {/* BREADCRUMB + TITLE */}
         <Box className="no-print" mb={4}>
           <HStack gap={2} color="gray.500" fontSize="12px" mb={2}>
             <Text color="#D7193F" fontWeight="500">
               Reports
             </Text>
+
             <Text>/</Text>
+
             <Text>Phone Directory</Text>
           </HStack>
 
@@ -561,6 +682,7 @@ const MemberPhoneDirectoryPage = () => {
               >
                 PHONE DIRECTORY REPORT
               </Text>
+
               <Heading
                 fontSize={{ base: "22px", md: "26px" }}
                 fontWeight="800"
@@ -570,6 +692,7 @@ const MemberPhoneDirectoryPage = () => {
               >
                 Phone Directory
               </Heading>
+
               <Text fontSize="12px" color="gray.500">
                 View members by family and contact details.
               </Text>
@@ -712,7 +835,7 @@ const MemberPhoneDirectoryPage = () => {
           )}
         </Box>
 
-        {/* TABLE CARD (screen view — family grouped) */}
+        {/* SCREEN TABLE */}
         <Box
           className="no-print"
           bg="white"
@@ -724,7 +847,11 @@ const MemberPhoneDirectoryPage = () => {
           {isLoading ? (
             <VStack align="stretch" gap={2.5} p={5}>
               {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} height="34px" borderRadius="md" />
+                <Skeleton
+                  key={i}
+                  height="34px"
+                  borderRadius="md"
+                />
               ))}
             </VStack>
           ) : groupedByFamily.length === 0 ? (
@@ -762,7 +889,7 @@ const MemberPhoneDirectoryPage = () => {
                 <Table.Body>
                   {groupedByFamily.map((group) => (
                     <React.Fragment key={group.family}>
-                      {/* FAMILY HEADER ROW */}
+                      {/* FAMILY HEADER */}
                       <Table.Row bg="#F7F1F1">
                         <Table.Cell
                           colSpan={3}
@@ -775,9 +902,11 @@ const MemberPhoneDirectoryPage = () => {
                             <Box color="#D7193F">
                               <LuHouse size={14} />
                             </Box>
+
                             <Text>{group.family}</Text>
                           </HStack>
                         </Table.Cell>
+
                         <Table.Cell
                           fontWeight="700"
                           color="#8F0000"
@@ -805,6 +934,7 @@ const MemberPhoneDirectoryPage = () => {
                             py={2}
                           >
                             {m.name || "—"}
+
                             {m.is_family_head && (
                               <Box
                                 as="span"
@@ -821,13 +951,28 @@ const MemberPhoneDirectoryPage = () => {
                               </Box>
                             )}
                           </Table.Cell>
-                          <Table.Cell color="gray.700" fontSize="12px" py={2}>
+
+                          <Table.Cell
+                            color="gray.700"
+                            fontSize="12px"
+                            py={2}
+                          >
                             {m.house_name || "—"}
                           </Table.Cell>
-                          <Table.Cell color="gray.700" fontSize="12px" py={2}>
+
+                          <Table.Cell
+                            color="gray.700"
+                            fontSize="12px"
+                            py={2}
+                          >
                             {formatPhone(m.mobile_no)}
                           </Table.Cell>
-                          <Table.Cell color="gray.700" fontSize="12px" py={2}>
+
+                          <Table.Cell
+                            color="gray.700"
+                            fontSize="12px"
+                            py={2}
+                          >
                             {formatPhone(m.phone_no)}
                           </Table.Cell>
                         </Table.Row>
@@ -856,6 +1001,7 @@ const MemberPhoneDirectoryPage = () => {
               <Text>
                 Showing 1–{members.length} of {totalMembers} members
               </Text>
+
               <HStack gap={1}>
                 <Button
                   size="xs"
@@ -867,6 +1013,7 @@ const MemberPhoneDirectoryPage = () => {
                 >
                   Previous
                 </Button>
+
                 <Button
                   size="xs"
                   bg="#D7193F"
@@ -878,6 +1025,7 @@ const MemberPhoneDirectoryPage = () => {
                 >
                   1
                 </Button>
+
                 <Button
                   size="xs"
                   variant="ghost"
@@ -889,6 +1037,7 @@ const MemberPhoneDirectoryPage = () => {
                 >
                   2
                 </Button>
+
                 <Button
                   size="xs"
                   variant="ghost"
@@ -900,6 +1049,7 @@ const MemberPhoneDirectoryPage = () => {
                 >
                   3
                 </Button>
+
                 <Button
                   size="xs"
                   variant="ghost"
@@ -914,15 +1064,17 @@ const MemberPhoneDirectoryPage = () => {
           )}
         </Box>
 
-        {/* HIDDEN PRINT REF */}
+        {/* HIDDEN PRINT SOURCE */}
         <Box
-          ref={printRef}
-          position="absolute"
+          position="fixed"
           left="-99999px"
           top="0"
           aria-hidden="true"
+          pointerEvents="none"
         >
-          {renderPrintView()}
+          <div ref={printRef}>
+            {renderPrintView()}
+          </div>
         </Box>
       </Container>
 

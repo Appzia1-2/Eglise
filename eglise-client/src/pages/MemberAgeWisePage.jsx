@@ -20,7 +20,6 @@ import {
   LuPrinter,
   LuFileDown,
   LuHouse,
-  LuArrowUpDown,
 } from "react-icons/lu";
 import { useNavigate } from "react-router-dom";
 import html2pdf from "html2pdf.js";
@@ -62,7 +61,7 @@ const PRINT_STYLES = `
 
   .print-page {
     width: 210mm;
-    min-height: 297mm;
+    min-height: 296mm;
     margin: 0 auto;
     padding: 10mm 10mm 6mm;
     background: #ffffff;
@@ -75,7 +74,7 @@ const PRINT_STYLES = `
     position: relative;
     border: 1.5px solid #8F0000;
     padding: 6mm 6mm 4mm;
-    min-height: 277mm;
+    min-height: 276mm;
   }
   .print-frame::before {
     content: "";
@@ -177,6 +176,7 @@ const PRINT_STYLES = `
     font-size: 10px;
     margin-top: 2mm;
   }
+  .print-table tr { page-break-inside: avoid; break-inside: avoid; }
   .print-table th,
   .print-table td {
     border: 1px solid #8F0000;
@@ -209,6 +209,12 @@ const PRINT_STYLES = `
 
   .print-name { text-align: left !important; padding-left: 8px !important; }
   .print-center { text-align: center; }
+
+  .print-head-pill {
+    display: inline-block; background: #B40000; color: #fff;
+    padding: 1px 4px; border-radius: 3px; font-size: 7.5px;
+    font-weight: 700; margin-left: 4px; font-style: normal;
+  }
 
   .print-footer {
     position: absolute;
@@ -276,6 +282,7 @@ const MemberAgeWisePage = () => {
   const [gradeFilter, setGradeFilter] = useState("");
   const [order, setOrder] = useState("desc");
 
+  // Points at the print markup itself (NOT at the off-screen wrapper)
   const printRef = useRef(null);
 
   // ==========================================================
@@ -454,12 +461,15 @@ const MemberAgeWisePage = () => {
       filename: fileName,
       image: { type: "jpeg", quality: 0.98 },
       html2canvas: {
-        scale: 3,
+        // scale 3 can exceed the browser's max canvas size on long lists
+        // and produce a blank PDF — 2 is safe for much longer lists.
+        scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
-        allowTaint: true,
-        imageTimeout: 5000,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 794,
       },
       jsPDF: {
         orientation: "p",
@@ -467,7 +477,7 @@ const MemberAgeWisePage = () => {
         format: "a4",
         compress: true,
       },
-      pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+      pagebreak: { mode: ["css", "legacy"], avoid: "tr" },
     };
 
     try {
@@ -576,7 +586,7 @@ const MemberAgeWisePage = () => {
           <span className="print-footer-center">
             Total Members: {totalMembers}
           </span>
-          <span>Page 1 of 1</span>
+          <span />
         </div>
       </div>
     </div>
@@ -1013,15 +1023,18 @@ const MemberAgeWisePage = () => {
           )}
         </Box>
 
-        {/* HIDDEN PRINT REF */}
+        {/* HIDDEN PRINT SOURCE
+            The off-screen positioning lives on this WRAPPER. printRef points
+            at the inner node, so html2pdf's clone doesn't inherit
+            left:-99999px (which is what made the PDF blank). */}
         <Box
-          ref={printRef}
-          position="absolute"
+          position="fixed"
           left="-99999px"
           top="0"
           aria-hidden="true"
+          pointerEvents="none"
         >
-          {renderPrintView()}
+          <div ref={printRef}>{renderPrintView()}</div>
         </Box>
       </Container>
 

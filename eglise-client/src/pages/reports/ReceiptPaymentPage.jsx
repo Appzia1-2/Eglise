@@ -151,6 +151,7 @@ const StatutoryPrintRow = ({ row }) => {
   const showAmount =
     !isSection &&
     !isGroup &&
+    !row.hide_amount &&
     String(code) !== "2110";
 
   return (
@@ -584,6 +585,7 @@ const ScreenStatutory = ({
       row.row_type !== "section" &&
       row.row_type !== "group" &&
       String(row.code) !== "2211" &&
+      row.hide_amount !== true &&
       String(row.code) !== "2110";
 
     return (

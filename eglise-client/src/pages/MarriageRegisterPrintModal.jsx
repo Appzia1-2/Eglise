@@ -8,12 +8,29 @@ import {
   HStack,
   Text,
   Dialog,
+  NativeSelect,
 } from "@chakra-ui/react";
 
 import { LuFileDown, LuPrinter } from "react-icons/lu";
 
 import html2pdf from "html2pdf.js";
-import { getMyChurch } from "../api/registryServices"; // ✅ Import API
+import { getMyChurch } from "../api/registryServices";
+
+// ============================================================
+// CONFIG
+// ============================================================
+
+// Same crest image used by the Baptism certificate (in /public).
+const LOGO_PATH = "/malankara-logo.png";
+
+const FONT_LINK =
+  "https://fonts.googleapis.com/css2?family=UnifrakturCook:wght@700&family=UnifrakturMaguntia&display=swap";
+
+const PAGE_SIZES = {
+  A4: { w: 210, h: 297 },
+  Letter: { w: 215.9, h: 279.4 },
+  Legal: { w: 215.9, h: 355.6 },
+};
 
 // ============================================================
 // COLORS
@@ -22,371 +39,254 @@ import { getMyChurch } from "../api/registryServices"; // ✅ Import API
 const PRIMARY_RED = "#B40000";
 const DARK_RED = "#8F0000";
 const GOLD = "#C99A38";
-const BORDER_RED = "#D65A4A";
-const LIGHT_BORDER = "#D9B8A8";
-const PAPER = "#FFFDF8";
+const MAROON = "#4A1111";
+const TABLE_BORDER = "#BFAEA3";
+const PAPER = "#FFF9EE";
+
+// ============================================================
+// ORNAMENT TILES (SVG data-URIs for the scroll border)
+// ============================================================
+
+const svgUri = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
+const ORN_H = svgUri(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='34' height='12' viewBox='0 0 34 12'>
+    <path d='M0 6 C4 0,9 0,11 6 S19 12,23 6 S30 0,34 6' fill='none' stroke='#C0392B' stroke-width='1.2'/>
+    <path d='M0 6 C4 11,9 11,11 6 S19 1,23 6 S30 11,34 6' fill='none' stroke='#E0A090' stroke-width='0.8'/>
+    <circle cx='11' cy='6' r='1.5' fill='${GOLD}'/>
+    <circle cx='28' cy='6' r='1.5' fill='${GOLD}'/>
+  </svg>`
+);
+
+const ORN_V = svgUri(
+  `<svg xmlns='http://www.w3.org/2000/svg' width='12' height='34' viewBox='0 0 12 34'>
+    <path d='M6 0 C0 4,0 9,6 11 S12 19,6 23 S0 30,6 34' fill='none' stroke='#C0392B' stroke-width='1.2'/>
+    <path d='M6 0 C11 4,11 9,6 11 S1 19,6 23 S11 30,6 34' fill='none' stroke='#E0A090' stroke-width='0.8'/>
+    <circle cx='6' cy='11' r='1.5' fill='${GOLD}'/>
+    <circle cx='6' cy='28' r='1.5' fill='${GOLD}'/>
+  </svg>`
+);
 
 // ============================================================
 // CERTIFICATE STYLES
 // ============================================================
 
+const BLACKLETTER = `"UnifrakturCook", "UnifrakturMaguntia", "Old English Text MT", "Lucida Blackletter", Georgia, serif`;
+
 const CERTIFICATE_STYLES = `
   * { box-sizing: border-box; }
 
   .certificate-page {
-    width: 210mm;
-    height: 297mm;
-    min-height: 297mm;
+    width: var(--page-w);
+    height: var(--page-h);
     position: relative;
     overflow: hidden;
     margin: 0 auto;
-    padding: 11mm 13mm;
     background:
-      radial-gradient(
-        circle at center,
-        rgba(190, 145, 70, 0.025),
-        transparent 45%
-      ),
+      radial-gradient(circle at 50% 45%, rgba(255,255,255,0.7), transparent 60%),
       ${PAPER};
-    color: #171717;
+    color: #1a1a1a;
     font-family: Georgia, "Times New Roman", serif;
-    box-sizing: border-box;
   }
 
-  /* OUTER BORDER */
-  .outer-border {
-    position: absolute;
-    top: 5mm; left: 5mm; right: 5mm; bottom: 5mm;
-    border: 1.5px solid ${BORDER_RED};
-    pointer-events: none;
-    z-index: 20;
+  /* ---------- FRAME ---------- */
+  .orn { position: absolute; z-index: 20; pointer-events: none; }
+  .orn-top, .orn-bottom {
+    left: 4.5mm; right: 4.5mm; height: 12px;
+    background-image: ${ORN_H};
+    background-repeat: repeat-x;
+    background-position: center;
   }
-  .outer-border::before {
-    content: "";
+  .orn-top { top: 4.5mm; }
+  .orn-bottom { bottom: 4.5mm; }
+  .orn-left, .orn-right {
+    top: 4.5mm; bottom: 4.5mm; width: 12px;
+    background-image: ${ORN_V};
+    background-repeat: repeat-y;
+    background-position: center;
+  }
+  .orn-left { left: 4.5mm; }
+  .orn-right { right: 4.5mm; }
+
+  .frame-thin {
     position: absolute;
-    top: 4px; left: 4px; right: 4px; bottom: 4px;
-    border: 1px solid rgba(214, 90, 74, 0.45);
-    pointer-events: none;
+    top: 8.8mm; left: 8.8mm; right: 8.8mm; bottom: 8.8mm;
+    border: 1px solid #D9786A;
+    z-index: 19; pointer-events: none;
+  }
+  .frame-thick {
+    position: absolute;
+    top: 10.2mm; left: 10.2mm; right: 10.2mm; bottom: 10.2mm;
+    border: 2.2px solid #B40000;
+    z-index: 19; pointer-events: none;
   }
 
-  /* INNER BORDER */
-  .inner-border {
-    position: absolute;
-    top: 8mm; left: 8mm; right: 8mm; bottom: 8mm;
-    border: 1.8px solid #B92323;
-    pointer-events: none;
-    z-index: 19;
-  }
-  .inner-border::before {
-    content: "";
-    position: absolute;
-    top: 4px; left: 4px; right: 4px; bottom: 4px;
-    border: 1px solid ${GOLD};
-    pointer-events: none;
-  }
-
-  /* CORNERS */
-  .corner {
-    position: absolute;
-    z-index: 25;
-    width: 34px; height: 34px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    color: ${BORDER_RED};
-    font-size: 24px;
-    line-height: 1;
-    pointer-events: none;
-  }
-  .corner.tl { top: 5.5mm; left: 5.5mm; }
-  .corner.tr { top: 5.5mm; right: 5.5mm; transform: scaleX(-1); }
-  .corner.bl { bottom: 5.5mm; left: 5.5mm; transform: scaleY(-1); }
-  .corner.br { bottom: 5.5mm; right: 5.5mm; transform: scale(-1); }
-
-  /* HEADER */
+  /* ---------- HEADER ---------- */
   .header {
-    position: relative;
-    z-index: 10;
-    margin-top: 5mm;
-    width: 100%;
-    display: flex;
-    justify-content: center;
-  }
-  .header-inner {
-    width: 100%;
+    position: relative; z-index: 10;
+    margin: 0 16mm;
+    padding-top: 15mm;
     display: grid;
-    grid-template-columns: 75px 1fr 75px;
+    grid-template-columns: 38mm 1fr 26mm;
     align-items: center;
-    min-height: 28mm;
   }
-  .logo-space { width: 70px; height: 68px; }
-  .church-heading { text-align: center; padding: 0 5px; }
+  .logo-wrap { padding-left: 13mm; }
+  .logo-img { width: 26mm; height: auto; display: block; }
+  .church-heading { text-align: center; }
   .church-name {
-    color: #4A1111;
-    font-family: "Old English Text MT", "UnifrakturCook",
-      "Lucida Blackletter", Georgia, serif;
-    font-size: 27px;
-    line-height: 1.05;
+    color: ${MAROON};
+    font-family: ${BLACKLETTER};
+    font-size: 36px;
+    line-height: 1.02;
     font-weight: 700;
-    letter-spacing: 0.1px;
     white-space: nowrap;
   }
-  .church-subtitle {
-    color: #4A1111;
-    font-family: "Old English Text MT", "UnifrakturCook",
-      Georgia, serif;
-    font-size: 24px;
-    line-height: 1.05;
-    font-weight: 700;
-    margin-top: 2px;
-    white-space: nowrap;
-  }
-  .header-spacer { width: 70px; height: 68px; }
 
-  /* TITLE */
+  /* ---------- TITLE BANNER ---------- */
   .title-area {
-    position: relative;
-    z-index: 10;
-    margin-top: 4mm;
-    text-align: center;
+    position: relative; z-index: 10;
+    margin-top: 2.5mm;
+    display: flex; justify-content: center;
   }
-  .title-banner {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 107mm;
-    height: 15mm;
-    padding: 2px 20px;
-    background: linear-gradient(to bottom, #B30D0D, #8F0000);
-    color: white;
-    border: 2px solid ${GOLD};
-    box-shadow: inset 0 0 0 1px #650000;
-    border-radius: 2px;
+  .banner-outer {
+    width: 112mm; height: 14mm;
+    background: ${GOLD};
+    clip-path: polygon(0 50%, 2.4% 12%, 4.4% 0, 95.6% 0, 97.6% 12%, 100% 50%, 97.6% 88%, 95.6% 100%, 4.4% 100%, 2.4% 88%);
+    display: flex; align-items: center; justify-content: center;
   }
-  .title-banner::before,
-  .title-banner::after {
-    content: "";
-    position: absolute;
-    top: 2px;
-    width: 17px;
-    height: calc(100% - 4px);
-    background: linear-gradient(to bottom, #B30D0D, #8F0000);
-    border-top: 2px solid ${GOLD};
-    border-bottom: 2px solid ${GOLD};
+  .banner-inner {
+    width: calc(100% - 4px); height: calc(100% - 4px);
+    background: linear-gradient(to bottom, #A80F1F, #7E0A16);
+    clip-path: polygon(0 50%, 2.4% 12%, 4.4% 0, 95.6% 0, 97.6% 12%, 100% 50%, 97.6% 88%, 95.6% 100%, 4.4% 100%, 2.4% 88%);
+    display: flex; align-items: center; justify-content: center;
+    color: #fff;
   }
-  .title-banner::before { left: -11px; transform: skewX(-18deg); }
-  .title-banner::after { right: -11px; transform: skewX(18deg); }
-  .title-text {
-    position: relative;
-    z-index: 2;
-    font-family: "Old English Text MT", "UnifrakturCook",
-      "Lucida Blackletter", Georgia, serif;
-    font-size: 21px;
+  .banner-text {
+    font-family: ${BLACKLETTER};
+    font-size: 31px;
     line-height: 1;
     font-weight: 700;
-    letter-spacing: 0.2px;
     white-space: nowrap;
+    text-shadow: 0 1px 0 rgba(0,0,0,0.35);
   }
 
-  /* SL.NO + REG NO SIDE LABELS */
-  .side-labels {
-    position: relative;
-    z-index: 10;
-    margin-top: 3mm;
-    display: flex;
-    justify-content: space-between;
-    padding: 0 8mm;
-    font-size: 11.5px;
-    color: #171717;
-  }
-  .side-left {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-weight: 700;
-    line-height: 1.1;
-    writing-mode: vertical-rl;
-    transform: rotate(180deg);
-  }
-  .side-right {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    font-weight: 700;
-    line-height: 1.1;
-    writing-mode: vertical-rl;
-  }
-  .side-label-text {
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-  }
-  .side-label-value {
-    margin-top: 6px;
-    font-size: 11.5px;
-    font-weight: 500;
-  }
-
-  /* CONTENT */
-  .content {
-    position: relative;
-    z-index: 5;
-    margin: 0 8mm;
-  }
-
-  /* TOP TABLE (Diocese / Parish) */
-  .top-table {
-    width: 82%;
-    margin: 0 auto 3.5mm;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: 12.5px;
-  }
-  .top-table td {
-    border: 1px solid ${LIGHT_BORDER};
-    padding: 5px 8px;
-    vertical-align: middle;
-    height: 10mm;
-  }
-  .top-label { width: 30mm; font-weight: 700; white-space: nowrap; }
-  .top-value { font-weight: 500; padding-left: 10px !important; }
-
-  /* MAIN DETAILS (2-column with header) */
-  .details-table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
-    font-size: 12.5px;
-  }
-  .details-table td {
-    border: 1px solid ${LIGHT_BORDER};
-    padding: 5px 7px;
-    vertical-align: middle;
-    color: #171717;
-  }
-
-  /* HEADER ROW */
-  .section-header td {
-    text-align: center;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    font-size: 12px;
-    color: #171717;
-    height: 8mm;
-    background: rgba(201, 154, 56, 0.06);
-  }
-
-  .lbl-col { width: 30mm; font-weight: 500; }
-  .val-col { font-weight: 500; padding-left: 10px !important; }
-
-  /* Row heights */
-  .name-row td { height: 10mm; }
-  .age-row td { height: 10mm; }
-  .addr-row td { height: 18mm; }
-  .full-row td { height: 10mm; }
-  .full-row .lbl-full { width: 40mm; font-weight: 500; }
-
-  .addr-value {
-    vertical-align: middle !important;
-    line-height: 1.4;
-  }
-
-  .age-strip {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .age-strip .age-box {
-    min-width: 20px;
-    text-align: center;
-    font-weight: 500;
-  }
-  .age-strip .dash {
-    font-weight: 500;
-  }
-
-  /* WATERMARK */
+  /* ---------- WATERMARK ---------- */
   .watermark {
     position: absolute;
-    left: 50%;
-    top: 58%;
+    left: 50%; top: 56%;
     transform: translate(-50%, -50%);
-    width: 92mm; height: 92mm;
-    border: 1.5px solid rgba(155, 30, 30, 0.045);
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1;
-    pointer-events: none;
-    opacity: 0.75;
+    width: 105mm;
+    opacity: 0.07;
+    z-index: 1; pointer-events: none;
   }
-  .watermark::before {
-    content: "✠";
-    font-size: 125px;
-    color: rgba(155, 30, 30, 0.035);
-  }
-  .watermark-text {
+  .watermark img { width: 100%; display: block; }
+
+  /* ---------- REG NO (vertical, right) ---------- */
+  .regno-side {
     position: absolute;
-    bottom: 24px;
-    font-size: 7px;
-    color: rgba(155, 30, 30, 0.045);
-    letter-spacing: 1.3px;
+    right: 15mm; top: 52mm;
+    z-index: 10;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    display: flex; gap: 6px;
     white-space: nowrap;
+    font-size: 12px;
   }
 
-  /* CERTIFICATION */
-  .certificate-text {
-    position: relative;
-    z-index: 5;
+  /* ---------- CONTENT ---------- */
+  .content {
+    position: relative; z-index: 5;
+    margin: 5mm 16mm 0;
+  }
+
+  .top-block { display: flex; align-items: center; }
+  .slno-side {
+    width: 18mm; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: flex-start;
+    padding-left: 2mm;
+  }
+  .slno-vert {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    display: flex; gap: 6px;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+  .top-block table { flex: 1; margin-right: 18mm; width: auto; }
+
+  table.cert-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: 12.5px;
+  }
+  table.cert-table td {
+    border: 1px solid ${TABLE_BORDER};
+    padding: 4px 8px;
+    vertical-align: middle;
+    height: 8.4mm;
+    font-weight: 400;
+    background: rgba(255, 253, 248, 0.35);
+    word-wrap: break-word;
+  }
+  table.cert-table td.val { padding-left: 9px; }
+
+  .gap { height: 4mm; }
+
+  tr.section-header td {
     text-align: center;
-    margin: 4mm 9mm 0;
-    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    font-size: 12.5px;
+    height: 8.6mm;
+  }
+
+  td.age-cell { text-align: center; padding: 4px 2px !important; }
+  tr.age-row td { height: 9.2mm; }
+
+  .dob-strip { display: flex; align-items: center; padding-left: 12px; }
+  .dob-strip .box { display: inline-block; text-align: center; }
+  .dob-strip .d, .dob-strip .m { width: 22px; }
+  .dob-strip .y { width: 38px; }
+  .dob-strip .sep { display: inline-block; width: 24px; text-align: center; }
+
+  tr.addr-row td { height: 24mm; }
+  td.addr-val { white-space: pre-line; line-height: 1.45; vertical-align: middle; }
+
+  /* ---------- CERTIFICATION ---------- */
+  .certificate-text {
+    position: relative; z-index: 5;
+    text-align: center;
+    margin: 5mm 14mm 0;
+    font-size: 13.5px;
     line-height: 1.5;
-    color: #171717;
   }
 
-  /* SPACE FOR SEAL / SIGNATURE */
-  .stamp-sign-gap {
-    height: 20mm;
-    position: relative;
-    z-index: 5;
-  }
-
-  /* FOOTER */
+  /* ---------- FOOTER ---------- */
   .footer {
-    position: relative;
+    position: absolute;
     z-index: 5;
-    margin: 0 9mm;
-  }
-  .footer-grid {
+    left: 16mm; right: 16mm; bottom: 34mm;
     display: grid;
-    grid-template-columns: 1.05fr 0.7fr 1.25fr;
-    gap: 8px;
+    grid-template-columns: 1fr 1fr 1fr;
     align-items: end;
   }
-  .footer-item { font-size: 10.5px; color: #171717; line-height: 1.3; }
-  .footer-center { text-align: center; }
-  .footer-right { text-align: center; }
-  .footer-label { font-size: 10px; font-weight: 500; line-height: 1.25; }
-  .footer-date { margin-top: 6px; font-size: 10.5px; }
+  .footer-left { font-size: 13px; line-height: 1.25; }
+  .footer-left .row { display: flex; align-items: baseline; margin-bottom: 5px; }
+  .footer-left .k { width: 14mm; }
+  .footer-left .v { font-size: 13px; }
+  .footer-center { text-align: center; font-size: 12.5px; padding-bottom: 2px; }
+  .footer-right { display: flex; justify-content: flex-end; }
+  .sign-box {
+    width: 57mm; text-align: center;
+    border-top: 1px solid #444;
+    padding-top: 6px;
+    font-size: 12.5px;
+  }
 
-  /* PRINT */
   @media print {
-    html, body {
-      width: 100%; height: 100%;
-      margin: 0; padding: 0;
-      background: white;
-    }
-    .certificate-page {
-      margin: 0 !important;
-      width: 210mm;
-      height: 297mm;
-      min-height: 297mm;
-      box-shadow: none !important;
-    }
+    html, body { margin: 0; padding: 0; background: white; }
+    .certificate-page { margin: 0 !important; box-shadow: none !important; }
   }
 `;
 
@@ -401,13 +301,11 @@ const isNotEmpty = (value) => {
     if (v === "" || v.toLowerCase() === "null" || v.toLowerCase() === "undefined") {
       return false;
     }
-    return true;
   }
   return true;
 };
 
-const safe = (value, fallback = "N/A") =>
-  isNotEmpty(value) ? value : fallback;
+const safe = (value, fallback = "N/A") => (isNotEmpty(value) ? value : fallback);
 
 const getDateFormatted = (dateString) => {
   if (!dateString) return "N/A";
@@ -425,19 +323,18 @@ const getDateFormatted = (dateString) => {
 };
 
 const getDobTriplet = (dateString) => {
-  if (!dateString) return { dd: "--", mm: "--", yyyy: "----" };
+  const blank = { dd: "--", mm: "--", yyyy: "----" };
+  if (!dateString) return blank;
   try {
     const date = new Date(dateString);
-    if (Number.isNaN(date.getTime())) {
-      return { dd: "--", mm: "--", yyyy: "----" };
-    }
+    if (Number.isNaN(date.getTime())) return blank;
     return {
       dd: String(date.getDate()).padStart(2, "0"),
       mm: String(date.getMonth() + 1).padStart(2, "0"),
       yyyy: String(date.getFullYear()),
     };
   } catch {
-    return { dd: "--", mm: "--", yyyy: "----" };
+    return blank;
   }
 };
 
@@ -456,6 +353,9 @@ const getAge = (dob, refDate) => {
   }
 };
 
+const FONT_LINK_ID = "marriage-cert-font-link";
+const STYLE_ID = "marriage-cert-styles-ref";
+
 // ============================================================
 // COMPONENT
 // ============================================================
@@ -463,14 +363,25 @@ const getAge = (dob, refDate) => {
 const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
   const printRef = useRef(null);
 
-  // ✅ NEW: State to hold fetched church data
+  const [paperSize, setPaperSize] = useState("A4");
+  const [orientation, setOrientation] = useState("portrait");
+
   const [churchData, setChurchData] = useState({
     name: "",
     city: "",
     diocese: "",
   });
 
-  // ✅ NEW: Fetch Church & Diocese details on open
+  const base = PAGE_SIZES[paperSize];
+  const pageW = orientation === "portrait" ? base.w : base.h;
+  const pageH = orientation === "portrait" ? base.h : base.w;
+
+  const logoUrl =
+    typeof window !== "undefined"
+      ? new URL(LOGO_PATH, window.location.origin).href
+      : LOGO_PATH;
+
+  // ---------------- FETCH CHURCH ----------------
   useEffect(() => {
     if (!isOpen) return;
 
@@ -491,21 +402,29 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
     fetchChurchInfo();
   }, [isOpen]);
 
-  // ---------------- INJECT STYLES ----------------
+  // ---------------- INJECT STYLES + FONT ----------------
   useEffect(() => {
     if (!isOpen) return;
 
-    let styleTag = document.getElementById("marriage-cert-styles-ref");
+    if (!document.getElementById(FONT_LINK_ID)) {
+      const link = document.createElement("link");
+      link.id = FONT_LINK_ID;
+      link.rel = "stylesheet";
+      link.href = FONT_LINK;
+      document.head.appendChild(link);
+    }
+
+    let styleTag = document.getElementById(STYLE_ID);
     if (!styleTag) {
       styleTag = document.createElement("style");
-      styleTag.id = "marriage-cert-styles-ref";
+      styleTag.id = STYLE_ID;
       styleTag.innerHTML = CERTIFICATE_STYLES;
       document.head.appendChild(styleTag);
     }
 
     return () => {
-      const existing = document.getElementById("marriage-cert-styles-ref");
-      if (existing) existing.remove();
+      document.getElementById(STYLE_ID)?.remove();
+      document.getElementById(FONT_LINK_ID)?.remove();
     };
   }, [isOpen]);
 
@@ -516,16 +435,13 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
   const groom = marriage?.groom_member || {};
   const bride = marriage?.bride_member || {};
 
-  const groomName =
-    safe(marriage?.groom_name, null) || safe(groom?.name, "N/A");
-  const brideName =
-    safe(marriage?.bride_name, null) || safe(bride?.name, "N/A");
+  const groomName = safe(marriage?.groom_name, null) || safe(groom?.name, "N/A");
+  const brideName = safe(marriage?.bride_name, null) || safe(bride?.name, "N/A");
 
   const groomFather =
     safe(marriage?.groom_father, null) || safe(groom?.father_name, "N/A");
   const groomMother =
     safe(marriage?.groom_mother, null) || safe(groom?.mother_name, "N/A");
-
   const brideFather =
     safe(marriage?.bride_father, null) || safe(bride?.father_name, "N/A");
   const brideMother =
@@ -542,9 +458,7 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
     "N/A";
 
   const brideParish =
-    safe(marriage?.bride_parish, null) ||
-    safe(bride?.parish, null) ||
-    "N/A";
+    safe(marriage?.bride_parish, null) || safe(bride?.parish, null) || "N/A";
 
   const groomAddress =
     safe(marriage?.groom_address, null) || safe(groom?.address, "N/A");
@@ -587,7 +501,6 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
   const registerNumber = safe(marriage?.register_number);
   const slNo = safe(marriage?.id, "N/A");
 
-  // ✅ ROBUST FALLBACKS FOR PARISH & DIOCESE
   const churchCity =
     safe(marriage?.church_city, null) ||
     safe(marriage?.church?.city, null) ||
@@ -602,6 +515,9 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
     safe(marriage?.diocese_name, null) ||
     safe(marriage?.church?.diocese?.name, null) ||
     safe(churchData.diocese, "N/A");
+
+  // Certificate issue date = today
+  const issueDate = getDateFormatted(new Date().toISOString());
 
   // ==========================================================
   // PRINT
@@ -625,17 +541,16 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
         <head>
           <title>Marriage Certificate</title>
           <meta charset="UTF-8">
+          <link rel="stylesheet" href="${FONT_LINK}">
           <style>
-            * { box-sizing: border-box; margin: 0; padding: 0; }
+            * { margin: 0; padding: 0; box-sizing: border-box; }
             html, body {
-              margin: 0; padding: 0;
               background: white;
               font-family: Georgia, "Times New Roman", serif;
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
-            @page { size: A4 portrait; margin: 0; }
-            @media print {
-              html, body { width: 100%; height: 100%; }
-            }
+            @page { size: ${pageW}mm ${pageH}mm; margin: 0; }
             ${CERTIFICATE_STYLES}
           </style>
         </head>
@@ -649,7 +564,7 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
     setTimeout(() => {
       printWindow.print();
       setTimeout(() => printWindow.close(), 300);
-    }, 700);
+    }, 1000);
   };
 
   // ==========================================================
@@ -675,15 +590,16 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
         imageTimeout: 5000,
       },
       jsPDF: {
-        orientation: "p",
+        orientation: orientation === "portrait" ? "p" : "l",
         unit: "mm",
-        format: "a4",
+        format: [Math.min(pageW, pageH), Math.max(pageW, pageH)],
         compress: true,
       },
       pagebreak: { mode: ["avoid-all", "css", "legacy"] },
     };
 
     try {
+      if (document.fonts?.ready) await document.fonts.ready;
       await html2pdf().set(options).from(element).save();
     } catch (error) {
       console.error("PDF generation error:", error);
@@ -695,192 +611,183 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
   // CERTIFICATE
   // ==========================================================
 
+  const renderDobRow = (age, t) => (
+    <>
+      <td className="age-cell">{age}</td>
+      <td>
+        <div className="dob-strip">
+          <span className="box d">{t.dd}</span>
+          <span className="sep">:</span>
+          <span className="box m">{t.mm}</span>
+          <span className="sep">:</span>
+          <span className="box y">{t.yyyy}</span>
+        </div>
+      </td>
+    </>
+  );
+
   const renderCertificate = () => {
     const groomDobT = getDobTriplet(groomDob);
     const brideDobT = getDobTriplet(brideDob);
-
     const groomAge = getAge(groomDob, marriageDate);
     const brideAge = getAge(brideDob, marriageDate);
 
     return (
-      <div className="certificate-page">
-        <div className="outer-border" />
-        <div className="inner-border" />
+      <div
+        className="certificate-page"
+        style={{ "--page-w": `${pageW}mm`, "--page-h": `${pageH}mm` }}
+      >
+        {/* ORNAMENTAL FRAME */}
+        <div className="orn orn-top" />
+        <div className="orn orn-bottom" />
+        <div className="orn orn-left" />
+        <div className="orn orn-right" />
+        <div className="frame-thin" />
+        <div className="frame-thick" />
 
-        <div className="corner tl">❧</div>
-        <div className="corner tr">❧</div>
-        <div className="corner bl">❧</div>
-        <div className="corner br">❧</div>
+        {/* WATERMARK */}
+        <div className="watermark">
+          <img src={logoUrl} alt="" crossOrigin="anonymous"
+            onError={(e) => { e.currentTarget.style.display = "none"; }} />
+        </div>
 
         {/* HEADER */}
         <div className="header">
-          <div className="header-inner">
-            <div className="logo-space" />
-            <div className="church-heading">
-              <div className="church-name">Malankara Orthodox</div>
-              <div className="church-subtitle">Syrian Church</div>
-            </div>
-            <div className="header-spacer" />
+          <div className="logo-wrap">
+            <img className="logo-img" src={logoUrl} alt="Church crest"
+              crossOrigin="anonymous"
+              onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
           </div>
+          <div className="church-heading">
+            <div className="church-name">Malankara Orthodox</div>
+            <div className="church-name">Syrian Church</div>
+          </div>
+          <div />
         </div>
 
         {/* TITLE */}
         <div className="title-area">
-          <div className="title-banner">
-            <div className="title-text">Marriage Certificate</div>
+          <div className="banner-outer">
+            <div className="banner-inner">
+              <span className="banner-text">Marriage Certificate</span>
+            </div>
           </div>
         </div>
 
-        {/* SIDE LABELS: Sl. No (left, vertical) and Reg. No (right, vertical) */}
-        <div className="side-labels">
-          <div className="side-left">
-            <span className="side-label-text">Sl. No.</span>
-            <span className="side-label-value">{slNo}</span>
-          </div>
-          <div className="side-right">
-            <span className="side-label-text">Reg. No.</span>
-            <span className="side-label-value">{registerNumber}</span>
-          </div>
+        {/* REG NO (vertical, right) */}
+        <div className="regno-side">
+          <span>Reg. No.</span>
+          <span>{registerNumber}</span>
         </div>
 
         {/* CONTENT */}
         <div className="content">
-          {/* DIOCESE / PARISH */}
-          <table className="top-table">
-            <tbody>
-              <tr>
-                <td className="top-label">Diocese</td>
-                <td className="top-value">{dioceseName}</td>
-              </tr>
-              <tr>
-                <td className="top-label">Parish</td>
-                <td className="top-value">{churchName}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          {/* WATERMARK */}
-          <div className="watermark">
-            <div className="watermark-text">
-              MALANKARA ORTHODOX SYRIAN CHURCH
+          {/* Sl. No. + Diocese / Parish */}
+          <div className="top-block">
+            <div className="slno-side">
+              <div className="slno-vert">
+                <span>Sl. No.</span>
+                <span>{slNo}</span>
+              </div>
             </div>
+
+            <table className="cert-table">
+              <colgroup>
+                <col style={{ width: "17.6%" }} />
+                <col style={{ width: "82.4%" }} />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td>Diocese</td>
+                  <td className="val">{dioceseName}</td>
+                </tr>
+                <tr>
+                  <td>Parish</td>
+                  <td className="val">{churchName}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
-          {/* MAIN DETAILS: BRIDEGROOM / BRIDE 2-column */}
-          <table className="details-table">
+          <div className="gap" />
+
+          {/* MAIN DETAILS */}
+          <table className="cert-table">
+            <colgroup>
+              <col style={{ width: "20.6%" }} />
+              <col style={{ width: "6.8%" }} />
+              <col style={{ width: "31.7%" }} />
+              <col style={{ width: "6.6%" }} />
+              <col style={{ width: "34.3%" }} />
+            </colgroup>
             <tbody>
-              {/* SECTION HEADER */}
               <tr className="section-header">
-                <td colSpan="2">BRIDEGROOM</td>
-                <td colSpan="2">BRIDE</td>
+                <td />
+                <td colSpan={2}>BRIDEGROOM</td>
+                <td colSpan={2}>BRIDE</td>
               </tr>
 
-              {/* NAME */}
-              <tr className="name-row">
-                <td className="lbl-col">Name</td>
-                <td className="val-col">{groomName}</td>
-                <td className="lbl-col">Name</td>
-                <td className="val-col">{brideName}</td>
+              <tr>
+                <td>Name</td>
+                <td className="val" colSpan={2}>{groomName}</td>
+                <td className="val" colSpan={2}>{brideName}</td>
               </tr>
 
-              {/* AGE, DOB */}
               <tr className="age-row">
-                <td className="lbl-col">Age, Date of Birth</td>
-                <td className="val-col">
-                  <div className="age-strip">
-                    <span className="age-box">{groomAge}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{groomDobT.dd}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{groomDobT.mm}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{groomDobT.yyyy}</span>
-                  </div>
-                </td>
-                <td className="lbl-col">Age, Date of Birth</td>
-                <td className="val-col">
-                  <div className="age-strip">
-                    <span className="age-box">{brideAge}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{brideDobT.dd}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{brideDobT.mm}</span>
-                    <span className="dash">:</span>
-                    <span className="age-box">{brideDobT.yyyy}</span>
-                  </div>
-                </td>
+                <td>Age, Date of Birth</td>
+                {renderDobRow(groomAge, groomDobT)}
+                {renderDobRow(brideAge, brideDobT)}
               </tr>
 
-              {/* PARISH */}
-              <tr className="full-row">
-                <td className="lbl-col">Parish</td>
-                <td className="val-col">{groomParish}</td>
-                <td className="lbl-col">Parish</td>
-                <td className="val-col">{brideParish}</td>
+              <tr>
+                <td>Parish</td>
+                <td className="val" colSpan={2}>{groomParish}</td>
+                <td className="val" colSpan={2}>{brideParish}</td>
               </tr>
 
-              {/* FATHER */}
-              <tr className="full-row">
-                <td className="lbl-col">Name of Father</td>
-                <td className="val-col">{groomFather}</td>
-                <td className="lbl-col">Name of Father</td>
-                <td className="val-col">{brideFather}</td>
+              <tr>
+                <td>Name of Father</td>
+                <td className="val" colSpan={2}>{groomFather}</td>
+                <td className="val" colSpan={2}>{brideFather}</td>
               </tr>
 
-              {/* MOTHER */}
-              <tr className="full-row">
-                <td className="lbl-col">Name of Mother</td>
-                <td className="val-col">{groomMother}</td>
-                <td className="lbl-col">Name of Mother</td>
-                <td className="val-col">{brideMother}</td>
+              <tr>
+                <td>Name of Mother</td>
+                <td className="val" colSpan={2}>{groomMother}</td>
+                <td className="val" colSpan={2}>{brideMother}</td>
               </tr>
 
-              {/* ADDRESS */}
               <tr className="addr-row">
-                <td className="lbl-col">Address</td>
-                <td className="val-col addr-value">{groomAddress}</td>
-                <td className="lbl-col">Address</td>
-                <td className="val-col addr-value">{brideAddress}</td>
+                <td>Address</td>
+                <td className="val addr-val" colSpan={2}>{groomAddress}</td>
+                <td className="val addr-val" colSpan={2}>{brideAddress}</td>
               </tr>
 
-              {/* EMAIL */}
-              <tr className="full-row">
-                <td className="lbl-col">E-mail</td>
-                <td className="val-col">{groomEmail}</td>
-                <td className="lbl-col">E-mail</td>
-                <td className="val-col">{brideEmail}</td>
+              <tr>
+                <td>E-mail</td>
+                <td className="val" colSpan={2}>{groomEmail}</td>
+                <td className="val" colSpan={2}>{brideEmail}</td>
               </tr>
 
-              {/* PHONE */}
-              <tr className="full-row">
-                <td className="lbl-col">Phone</td>
-                <td className="val-col">{groomPhone}</td>
-                <td className="lbl-col">Phone</td>
-                <td className="val-col">{bridePhone}</td>
+              <tr>
+                <td>Phone</td>
+                <td className="val" colSpan={2}>{groomPhone}</td>
+                <td className="val" colSpan={2}>{bridePhone}</td>
               </tr>
 
-              {/* MARRIAGE DATE (full width) */}
-              <tr className="full-row">
-                <td className="lbl-full">Date of Marriage</td>
-                <td className="val-col" colSpan="3">
-                  {getDateFormatted(marriageDate)}
-                </td>
+              <tr>
+                <td>Date of Marriage</td>
+                <td className="val" colSpan={4}>{getDateFormatted(marriageDate)}</td>
               </tr>
 
-              {/* PLACE OF MARRIAGE */}
-              <tr className="full-row">
-                <td className="lbl-full">Place of Marriage</td>
-                <td className="val-col" colSpan="3">
-                  {placeOfMarriage}
-                </td>
+              <tr>
+                <td>Place of Marriage</td>
+                <td className="val" colSpan={4}>{placeOfMarriage}</td>
               </tr>
 
-              {/* CHIEF CELEBRANT */}
-              <tr className="full-row">
-                <td className="lbl-full">Chief Celebrant</td>
-                <td className="val-col" colSpan="3">
-                  {chiefCelebrant}
-                </td>
+              <tr>
+                <td>Chief Celebrant</td>
+                <td className="val" colSpan={4}>{chiefCelebrant}</td>
               </tr>
             </tbody>
           </table>
@@ -893,30 +800,23 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
           English Translation from the Register of Marriages maintained at this Parish.
         </div>
 
-        {/* SPACE FOR SEAL / SIGN */}
-        <div className="stamp-sign-gap" />
-
         {/* FOOTER */}
         <div className="footer">
-          <div className="footer-grid">
-            <div className="footer-item">
-              <strong>Place :</strong>{" "}
-              {churchCity !== "N/A" ? churchCity : "N/A"}
-              <div className="footer-date">
-                <strong>Date :</strong> {getDateFormatted(marriageDate)}
-              </div>
+          <div className="footer-left">
+            <div className="row">
+              <span className="k">Place :</span>
+              <span className="v">{churchCity !== "N/A" ? churchCity : "N/A"}</span>
             </div>
+            <div className="row">
+              <span className="k">Date :</span>
+              <span className="v">{issueDate}</span>
+            </div>
+          </div>
 
-            <div className="footer-item footer-center">
-              <div className="footer-label">SEAL</div>
-            </div>
+          <div className="footer-center">SEAL</div>
 
-            <div className="footer-item footer-right">
-              <div className="footer-label">
-                <br />
-                Name and Signature of Vicar
-              </div>
-            </div>
+          <div className="footer-right">
+            <div className="sign-box">Name and Signature of Vicar</div>
           </div>
         </div>
       </div>
@@ -926,6 +826,14 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
   // ==========================================================
   // MODAL (Chakra v3)
   // ==========================================================
+
+  const selectFieldProps = {
+    h: "38px",
+    fontSize: "13px",
+    bg: "#FFFFFF",
+    borderColor: "#D5D5D5",
+    color: "#182338",
+  };
 
   return (
     <Dialog.Root
@@ -945,14 +853,14 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
           m={0}
           borderRadius="0"
           overflow="hidden"
-          bg="#F1EFEF"
+          bg="#EDEDED"
         >
           {/* TOOLBAR */}
           <Box
-            h="58px"
+            h="60px"
             bg="#FFFFFF"
             borderBottom="1px solid #E5E5E5"
-            px={{ base: 4, md: 7 }}
+            px={{ base: 4, md: 8 }}
             display="flex"
             alignItems="center"
             justifyContent="space-between"
@@ -967,6 +875,31 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
             </Text>
 
             <HStack gap={{ base: 2, md: 3 }}>
+              <NativeSelect.Root size="sm" w={{ base: "88px", md: "108px" }}>
+                <NativeSelect.Field
+                  value={paperSize}
+                  onChange={(e) => setPaperSize(e.target.value)}
+                  {...selectFieldProps}
+                >
+                  {Object.keys(PAGE_SIZES).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </NativeSelect.Field>
+                <NativeSelect.Indicator />
+              </NativeSelect.Root>
+
+              <NativeSelect.Root size="sm" w={{ base: "100px", md: "130px" }}>
+                <NativeSelect.Field
+                  value={orientation}
+                  onChange={(e) => setOrientation(e.target.value)}
+                  {...selectFieldProps}
+                >
+                  <option value="portrait">Portrait</option>
+                  <option value="landscape">Landscape</option>
+                </NativeSelect.Field>
+                <NativeSelect.Indicator />
+              </NativeSelect.Root>
+
               <Button
                 h="38px"
                 minW={{ base: "70px", md: "94px" }}
@@ -997,7 +930,7 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
 
               <Button
                 h="38px"
-                px={6}
+                px={8}
                 bg={PRIMARY_RED}
                 color="#FFFFFF"
                 fontSize="13px"
@@ -1015,11 +948,11 @@ const MarriageRegisterPrintModal = ({ isOpen, onClose, marriage }) => {
           <Box
             flex="1"
             overflow="auto"
-            bg="#F1EFEF"
+            bg="#EDEDED"
             display="flex"
             justifyContent="center"
             alignItems="flex-start"
-            p={{ base: 3, md: 5 }}
+            p={{ base: 3, md: 2 }}
           >
             <Box
               ref={printRef}

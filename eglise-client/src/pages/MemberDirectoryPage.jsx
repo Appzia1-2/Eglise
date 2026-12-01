@@ -78,6 +78,7 @@ const PRINT_STYLES = `
   .print-table {
     width: 100%; border-collapse: collapse; font-size: 9.5px;
   }
+  .print-table tr { page-break-inside: avoid; break-inside: avoid; }
   .print-table th, .print-table td {
     border: 1px solid #CBD5E0;
     padding: 4px 5px; vertical-align: middle; text-align: left;
@@ -147,6 +148,7 @@ const MemberDirectoryPage = () => {
   const [ageMax, setAgeMax] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
+  // Points at the print markup itself (NOT at the off-screen wrapper)
   const printRef = useRef(null);
 
   // ==========================================================
@@ -335,16 +337,20 @@ const MemberDirectoryPage = () => {
     const fileName = `Member-List-${new Date().toISOString().slice(0, 10)}.pdf`;
 
     const options = {
-      margin: 0,
+      // top/left/bottom/right per page (mm) so page 2+ isn't flush to the edge
+      margin: [8, 0, 8, 0],
       filename: fileName,
       image: { type: "jpeg", quality: 0.98 },
       html2canvas: {
-        scale: 3,
+        // scale 3 can exceed the browser's max canvas size on long lists
+        // and produce a blank PDF — 2 is safe for much longer lists.
+        scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
-        allowTaint: true,
-        imageTimeout: 5000,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 794,
       },
       jsPDF: {
         orientation: "p",
@@ -352,7 +358,7 @@ const MemberDirectoryPage = () => {
         format: "a4",
         compress: true,
       },
-      pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+      pagebreak: { mode: ["css", "legacy"], avoid: "tr" },
     };
 
     try {
@@ -417,7 +423,7 @@ const MemberDirectoryPage = () => {
                     {fam.head?.name || "—"}
                     <span className="print-head-pill">HEAD</span>
                   </td>
-                  <td>—</td>
+                  <td>{fam.head?.baptismal_name || "—"}</td>
                   <td>Family Head</td>
                   <td>{fam.head?.gender || "—"}</td>
                   <td>{formatDate(fam.head?.dob)}</td>
@@ -428,7 +434,7 @@ const MemberDirectoryPage = () => {
                 {fam.others.map((m) => (
                   <tr key={m.id}>
                     <td>{m.name || "—"}</td>
-                    <td>—</td>
+                    <td>{m.baptismal_name || "—"}</td>
                     <td>{m.relationship || "—"}</td>
                     <td>{m.gender || "—"}</td>
                     <td>{formatDate(m.dob)}</td>
@@ -443,7 +449,7 @@ const MemberDirectoryPage = () => {
       </table>
 
       <div className="print-footer">
-        Total Members: {totalMembers} &nbsp;|&nbsp; Page 1 of 1
+        Total Members: {totalMembers}
         <br />
         Printed from {churchName || "Church"} Member Directory
       </div>
@@ -539,7 +545,7 @@ const MemberDirectoryPage = () => {
           </Flex>
         </Box>
 
-        {/* FILTER BAR — MATCHES SCREENSHOT */}
+        {/* FILTER BAR */}
         <Box
           as="form"
           onSubmit={handleSearch}
@@ -970,15 +976,18 @@ const MemberDirectoryPage = () => {
           )}
         </Box>
 
-        {/* HIDDEN PRINT REF */}
+        {/* HIDDEN PRINT SOURCE
+            The off-screen positioning lives on this WRAPPER. printRef points
+            at the inner node, so html2pdf's clone doesn't inherit
+            left:-99999px (which is what made the PDF blank). */}
         <Box
-          ref={printRef}
-          position="absolute"
+          position="fixed"
           left="-99999px"
           top="0"
           aria-hidden="true"
+          pointerEvents="none"
         >
-          {renderPrintView()}
+          <div ref={printRef}>{renderPrintView()}</div>
         </Box>
       </Container>
 

@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
@@ -60,6 +61,13 @@ const getValue = (value) => {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return value.id ?? "";
   return value;
+};
+
+// Convert an API date or datetime value to YYYY-MM-DD.
+// Date inputs must receive this format.
+const toDateInputValue = (value) => {
+  if (!value) return "";
+  return String(value).slice(0, 10);
 };
 
 const formatDate = (dateString) => {
@@ -495,7 +503,10 @@ const MarriageEditPage = () => {
 
       setFormData({
         marriage_type: record.marriage_type || "ADD_BRIDE",
-        date: record.date || "",
+
+        // DateField must receive YYYY-MM-DD.
+        date: toDateInputValue(record.date),
+
         groom_family: getValue(record.groom_family),
         groom_member: getValue(record.groom_member),
         groom_name: record.groom_name || "",
@@ -620,9 +631,9 @@ const MarriageEditPage = () => {
       }));
   };
 
-  /* ==========================================================
+  /* ============================================================
      OPTIONS
-  ========================================================== */
+  ============================================================ */
 
   const familyOptions = families.map((family) => ({
     value: family.id,
@@ -647,9 +658,9 @@ const MarriageEditPage = () => {
   const groomOptions = getAvailableGrooms(selectedGroomFamily);
   const brideOptions = getAvailableBrides(selectedBrideFamily);
 
-  /* ==========================================================
+  /* ============================================================
      HANDLERS
-  ========================================================== */
+  ============================================================ */
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -710,12 +721,12 @@ const MarriageEditPage = () => {
     }));
   };
 
-  /* ==========================================================
+  /* ============================================================
      SUBMIT
      Only editable fields are sent. Marriage type, bride type,
      groom family/member and bride family/member are OMITTED
      because they are locked in edit mode.
-  ========================================================== */
+  ============================================================ */
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -725,7 +736,7 @@ const MarriageEditPage = () => {
 
     try {
       const payload = {
-        // ❌ Locked identity fields — do NOT send
+        // Locked identity fields are intentionally not sent.
         // marriage_type,
         // bride_is_internal,
         // groom_is_internal,
@@ -734,7 +745,8 @@ const MarriageEditPage = () => {
         // bride_family,
         // bride_member,
 
-        date: formData.date,
+        // Send date-only value to the Django DateField.
+        date: formData.date ? formData.date.slice(0, 10) : null,
 
         // Groom descriptive fields (editable)
         groom_name: formData.groom_name || null,
@@ -801,9 +813,9 @@ const MarriageEditPage = () => {
     }
   };
 
-  /* ==========================================================
+  /* ============================================================
      LOADING
-  ========================================================== */
+  ============================================================ */
 
   if (loading) {
     return (
@@ -817,9 +829,9 @@ const MarriageEditPage = () => {
     );
   }
 
-  /* ==========================================================
+  /* ============================================================
      NOT FOUND
-  ========================================================== */
+  ============================================================ */
 
   if (!marriage) {
     return (
@@ -833,9 +845,9 @@ const MarriageEditPage = () => {
     );
   }
 
-  /* ==========================================================
+  /* ============================================================
      VALUES FOR TOP BAR
-  ========================================================== */
+  ============================================================ */
 
   const groomName =
     marriage?.groom_member?.name || marriage?.groom_name || "—";
@@ -850,9 +862,9 @@ const MarriageEditPage = () => {
     return "Other Parish Bride";
   };
 
-  /* ==========================================================
+  /* ============================================================
      UI
-  ========================================================== */
+  ============================================================ */
 
   const isAddBride = formData.marriage_type === "ADD_BRIDE";
 
@@ -1108,11 +1120,11 @@ const MarriageEditPage = () => {
                     </SelectField>
                   </FormField>
 
-                  {/* Date — editable */}
+                  {/* Marriage Date — date only for both types */}
                   <FormField
-                    label={isTransfer ? "Day & Time" : "Marriage Date"}
+                    label="Marriage Date"
                     name="date"
-                    type={isTransfer ? "datetime-local" : "date"}
+                    type="date"
                     value={formData.date}
                     onChange={handleChange}
                     onBlur={handleBlur}

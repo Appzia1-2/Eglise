@@ -37,7 +37,7 @@ import Footer from "../components/Footer";
 
 import { getDeath } from "../api/registryServices";
 
-import DeathRegisterPrintModal from "../components/DeathRegisterPrintModal";
+import DeathRegisterPrintModal from "../components/Deathregisterprintmodal.jsx";
 
 // ==========================================================
 // CHURCH IMAGE

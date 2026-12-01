@@ -5,8 +5,10 @@ from decimal import Decimal
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from .models import Member, Package
+from dateutil.relativedelta import relativedelta
 
 
 # =====================================================
@@ -72,58 +74,577 @@ def calculate_new_bill_amount(package, billing_cycle, capacity):
 # PRORATED UPGRADE
 # =====================================================
 
+
 def calculate_prorated_upgrade_amount(
-    subscription, target_package, target_billing_cycle, target_capacity=None,
+    subscription,
+    target_package,
+    target_billing_cycle,
+    target_capacity=None,
+    as_of_date=None,
 ):
+    """
+    Calculate an upgrade amount before tax.
+
+    Rules:
+    - MONTHLY -> MONTHLY: charge the prorated difference
+      for the remaining days of the current monthly period.
+    - MONTHLY -> YEARLY: charge the annual target value
+      less the unused value of the current monthly subscription.
+    - YEARLY -> YEARLY: compare remaining values using
+      elapsed months rounded UP.
+    - YEARLY -> MONTHLY: blocked while the yearly
+      subscription is still active.
+
+    Existing subscription pricing snapshots are respected.
+    """
+
     ZERO = Decimal("0.00")
+    CENT = Decimal("0.01")
+
+    def money(value):
+        return Decimal(str(value)).quantize(CENT)
+
     if not subscription or not subscription.start_date:
-        return {"amount": ZERO, "credit": ZERO, "breakdown": None}
+        raise ValueError("A valid existing subscription is required.")
 
-    today = date.today()
-    total_months = subscription.duration_months or get_cycle_months(subscription.billing_cycle)
-    start = subscription.start_date
+    if target_billing_cycle not in (MONTHLY, YEARLY):
+        raise ValueError("Invalid target billing cycle.")
 
-    # months fully elapsed (no off-by-one)
-    months_used = (
-        (today.year - start.year) * 12
-        + (today.month - start.month)
+    today = as_of_date or timezone.localdate()
+
+    start_date = subscription.start_date
+    end_date = subscription.end_date
+
+    if not end_date:
+        duration = subscription.duration_months or get_cycle_months(
+            subscription.billing_cycle
+        )
+        end_date = start_date + relativedelta(months=duration)
+
+    remaining_days = max((end_date - today).days, 0)
+    total_days = max((end_date - start_date).days, 0)
+
+    old_cycle = subscription.billing_cycle
+    total_months = (
+        subscription.duration_months
+        or get_cycle_months(old_cycle)
     )
-    months_used = max(min(months_used, total_months), 0)
-    remaining_months = max(total_months - months_used, 0)
 
-    # OLD plan uses the SNAPSHOT rate, not the live package
-    old_rate = Decimal(subscription.get_rate())  # respects locked_rate
-    old_monthly_rate = old_rate if subscription.billing_cycle == MONTHLY else old_rate / Decimal(12)
-    old_capacity = Decimal(subscription.get_capacity())
-    old_remaining_value = (old_monthly_rate * old_capacity * Decimal(remaining_months)).quantize(Decimal("0.01"))
+    old_rate = Decimal(str(subscription.get_rate()))
+    old_capacity = Decimal(str(subscription.get_capacity()))
 
-    # NEW plan
-    new_rate = get_rate(target_package, target_billing_cycle)
-    new_monthly_rate = new_rate if target_billing_cycle == MONTHLY else new_rate / Decimal(12)
-    new_capacity = get_capacity(target_package, target_capacity)
-    new_remaining_value = (new_monthly_rate * new_capacity * Decimal(remaining_months)).quantize(Decimal("0.01"))
+    new_rate = Decimal(str(get_rate(
+        target_package,
+        target_billing_cycle,
+    )))
+    new_capacity = Decimal(str(get_capacity(
+        target_package,
+        target_capacity,
+    )))
 
-    amount_to_pay = max(ZERO, new_remaining_value - old_remaining_value)
+    amount_to_pay = ZERO
+    credit = ZERO
+    old_remaining_value = ZERO
+    new_remaining_value = ZERO
 
+    months_used = 0
+    remaining_months = 0
+
+    # --------------------------------------------------
+    # YEARLY -> MONTHLY
+    # --------------------------------------------------
+    if old_cycle == YEARLY and target_billing_cycle == MONTHLY:
+
+        if remaining_days > 0:
+            raise ValueError(
+                "You cannot change from a yearly subscription "
+                "to a monthly subscription before the yearly "
+                "subscription expires."
+            )
+
+        # The yearly term has ended. Start a fresh monthly term.
+        new_remaining_value = money(
+            new_rate * new_capacity
+        )
+        amount_to_pay = new_remaining_value
+
+    # --------------------------------------------------
+    # MONTHLY -> MONTHLY
+    # --------------------------------------------------
+    elif old_cycle == MONTHLY and target_billing_cycle == MONTHLY:
+
+        if total_days <= 0 or remaining_days <= 0:
+            new_remaining_value = money(
+                new_rate * new_capacity
+            )
+            amount_to_pay = new_remaining_value
+
+        else:
+            remaining_fraction = (
+                Decimal(remaining_days) / Decimal(total_days)
+            )
+
+            old_remaining_value = money(
+                old_rate * old_capacity * remaining_fraction
+            )
+
+            new_remaining_value = money(
+                new_rate * new_capacity * remaining_fraction
+            )
+
+            credit = old_remaining_value
+
+            amount_to_pay = max(
+                ZERO,
+                money(new_remaining_value - old_remaining_value),
+            )
+
+    # --------------------------------------------------
+    # MONTHLY -> YEARLY
+    # --------------------------------------------------
+    elif old_cycle == MONTHLY and target_billing_cycle == YEARLY:
+
+        if total_days > 0 and remaining_days > 0:
+            remaining_fraction = (
+                Decimal(remaining_days) / Decimal(total_days)
+            )
+
+            old_remaining_value = money(
+                old_rate * old_capacity * remaining_fraction
+            )
+
+        new_remaining_value = money(
+            new_rate * Decimal(12) * new_capacity
+        )
+
+        credit = old_remaining_value
+
+        amount_to_pay = max(
+            ZERO,
+            money(new_remaining_value - old_remaining_value),
+        )
+
+    # --------------------------------------------------
+    # YEARLY -> YEARLY
+    # --------------------------------------------------
+    elif old_cycle == YEARLY and target_billing_cycle == YEARLY:
+
+        if today > start_date:
+            elapsed = relativedelta(today, start_date)
+
+            completed_months = (
+                elapsed.years * 12 + elapsed.months
+            )
+
+            if elapsed.days > 0:
+                completed_months += 1
+
+            months_used = min(
+                completed_months,
+                total_months,
+            )
+
+        remaining_months = max(
+            total_months - months_used,
+            0,
+        )
+
+        old_monthly_rate = old_rate / Decimal(12)
+        new_monthly_rate = new_rate / Decimal(12)
+
+        old_remaining_value = money(
+            old_monthly_rate
+            * old_capacity
+            * Decimal(remaining_months)
+        )
+
+        new_remaining_value = money(
+            new_monthly_rate
+            * new_capacity
+            * Decimal(remaining_months)
+        )
+
+        credit = old_remaining_value
+
+        amount_to_pay = max(
+            ZERO,
+            money(new_remaining_value - old_remaining_value),
+        )
+
+    # --------------------------------------------------
+    # RESULT
+    # --------------------------------------------------
     return {
         "amount": amount_to_pay,
-        "credit": ZERO,
+        "credit": credit,
         "breakdown": {
             "type": "UPGRADE",
             "mode": "PRORATED_DIFFERENCE",
+            "old_billing_cycle": old_cycle,
+            "new_billing_cycle": target_billing_cycle,
+            "start_date": str(start_date),
+            "end_date": str(end_date),
+            "remaining_days": remaining_days,
+            "total_days": total_days,
             "months_used": months_used,
             "remaining_months": remaining_months,
             "old_rate": float(old_rate),
-            "old_monthly_rate": float(old_monthly_rate),
             "old_capacity": int(old_capacity),
             "old_remaining_value": float(old_remaining_value),
             "new_rate": float(new_rate),
-            "new_monthly_rate": float(new_monthly_rate),
             "new_capacity": int(new_capacity),
             "new_remaining_value": float(new_remaining_value),
+            "credit": float(credit),
             "amount_to_pay": float(amount_to_pay),
         },
     }
+
+
+
+def apply_paid_upgrade(
+    subscription,
+    apply_block,
+    breakdown=None,
+    paid_at=None,
+    bill_amount=None,
+):
+    """
+    Apply a paid upgrade only after validating its original bill
+    against a fresh quote calculated on the actual payment date.
+
+    Same-cycle upgrades retain their original subscription term.
+    Cycle changes start a new term on the payment date.
+
+    Prorated credit is stored in pro_rata_credit only.
+    It is never added to credit_balance.
+    """
+    from datetime import datetime
+    from django.utils import timezone
+    from .models import ChurchSubscription, Package
+
+    CENT = Decimal("0.01")
+
+    def money(value):
+        return Decimal(str(value)).quantize(CENT)
+
+    if not subscription or not subscription.pk:
+        raise ValueError("A valid existing subscription is required.")
+
+    if not isinstance(apply_block, dict):
+        raise ValueError("Upgrade application details are missing.")
+
+    package_id = apply_block.get("package_id")
+    target_cycle = apply_block.get("billing_cycle")
+
+    if not package_id:
+        raise ValueError("Target package ID is required.")
+
+    if target_cycle not in (MONTHLY, YEARLY):
+        raise ValueError("Invalid target billing cycle.")
+
+    if bill_amount is None:
+        raise ValueError("The original upgrade bill amount is required.")
+
+    try:
+        original_bill_amount = money(bill_amount)
+    except Exception:
+        raise ValueError("The original upgrade bill amount is invalid.")
+
+    if original_bill_amount < 0:
+        raise ValueError("The original upgrade bill amount cannot be negative.")
+
+    if paid_at is None:
+        paid_date = timezone.localdate()
+    elif isinstance(paid_at, datetime):
+        paid_date = (
+            timezone.localtime(paid_at).date()
+            if timezone.is_aware(paid_at)
+            else paid_at.date()
+        )
+    elif isinstance(paid_at, date):
+        paid_date = paid_at
+    else:
+        raise ValueError("Invalid payment date.")
+
+    stored_breakdown = breakdown or {}
+
+    if not isinstance(stored_breakdown, dict):
+        raise ValueError("The stored upgrade bill details are invalid.")
+
+    with transaction.atomic():
+
+        # Lock the subscription before recalculating the quote.
+        current = (
+            ChurchSubscription.objects
+            .select_for_update()
+            .select_related("package")
+            .get(pk=subscription.pk)
+        )
+
+        try:
+            target_package = Package.objects.get(pk=package_id)
+        except Package.DoesNotExist:
+            raise ValueError("The target package no longer exists.")
+
+        old_cycle = current.billing_cycle
+        old_package = current.package
+
+        if old_cycle not in (MONTHLY, YEARLY):
+            raise ValueError(
+                "The existing subscription has an invalid billing cycle."
+            )
+
+        # --------------------------------------------------
+        # VALIDATE TARGET PACKAGE AND UPGRADE CAPACITY
+        # --------------------------------------------------
+
+        if not target_package.is_active:
+            raise ValueError(
+                "The selected target package is inactive."
+            )
+
+        if not target_package.member_limit:
+            raise ValueError(
+                "The target package has no valid member limit."
+            )
+
+        # Existing package capacity baseline.
+        # Preserve the same rule used by upgrade request endpoints.
+        baseline_capacity = max(
+            current.locked_capacity or 0,
+            current.custom_capacity or 0,
+            (
+                current.package.member_limit
+                if current.package
+                else 0
+            ),
+            current.get_capacity() or 0,
+        )
+
+        # Target package must have a higher member limit.
+        if target_package.member_limit <= baseline_capacity:
+            raise ValueError(
+                "The target package must have a higher member "
+                "capacity than the current subscription."
+            )
+
+        # Resolve requested custom capacity.
+        custom_capacity = apply_block.get("custom_capacity")
+
+        if custom_capacity in ("", 0, "0"):
+            custom_capacity = None
+
+        if custom_capacity is not None:
+            try:
+                custom_capacity = int(custom_capacity)
+            except (TypeError, ValueError):
+                raise ValueError("Invalid custom member capacity.")
+
+            if custom_capacity <= baseline_capacity:
+                raise ValueError(
+                    "Requested capacity must be greater than "
+                    "the current subscription capacity."
+                )
+
+            if custom_capacity > target_package.member_limit:
+                raise ValueError(
+                    "Requested capacity cannot exceed the target "
+                    "package member limit."
+                )
+
+        # --------------------------------------------------
+        # VALIDATE EXISTING SUBSCRIPTION EXPIRY
+        # --------------------------------------------------
+
+        # No upgrade type can be applied after the current
+        # subscription expiry, regardless of the target cycle.
+        if (
+            current.end_date
+            and paid_date > current.end_date
+        ):
+            raise ValueError(
+                "The existing subscription has expired. "
+                "Please renew instead of upgrading."
+            )
+
+        # A yearly subscription cannot be changed to monthly
+        # before the existing yearly subscription expires.
+        if (
+            old_cycle == YEARLY
+            and target_cycle == MONTHLY
+            and current.end_date
+            and paid_date < current.end_date
+        ):
+            raise ValueError(
+                "You cannot change from a yearly subscription "
+                "to a monthly subscription before the yearly "
+                "subscription expires."
+            )
+
+        # --------------------------------------------------
+        # RECALCULATE USING ACTUAL PAYMENT DATE
+        # --------------------------------------------------
+
+        fresh_quote = calculate_prorated_upgrade_amount(
+            subscription=current,
+            target_package=target_package,
+            target_billing_cycle=target_cycle,
+            target_capacity=custom_capacity,
+            as_of_date=paid_date,
+        )
+
+        expected_amount = money(fresh_quote["amount"])
+        expected_credit = money(fresh_quote["credit"])
+
+        # The bill's pre-tax amount must match the fresh quote.
+        if original_bill_amount != expected_amount:
+            raise ValueError(
+                "The upgrade bill amount is outdated or does not match "
+                "the current subscription. No changes were applied. "
+                "Please generate a new upgrade bill."
+            )
+
+        # Support both modern nested quotes and legacy bill breakdowns.
+        stored_quote = stored_breakdown.get("quote", {})
+
+        if not isinstance(stored_quote, dict):
+            stored_quote = {}
+
+        stored_quote_amount = stored_quote.get("amount")
+
+        if stored_quote_amount is not None:
+            if money(stored_quote_amount) != expected_amount:
+                raise ValueError(
+                    "The stored upgrade quote amount does not match "
+                    "the current subscription. Please generate a new bill."
+                )
+
+        # Read the stored credit from supported bill formats.
+        credit_value = stored_breakdown.get(
+            "credit_generated",
+            stored_breakdown.get("credit"),
+        )
+
+        if credit_value is None:
+            quote_breakdown = stored_quote.get("breakdown", {})
+
+            if isinstance(quote_breakdown, dict):
+                credit_value = quote_breakdown.get("credit")
+
+        if credit_value is None:
+            nested_breakdown = stored_breakdown.get("breakdown", {})
+
+            if isinstance(nested_breakdown, dict):
+                credit_value = nested_breakdown.get("credit")
+
+        if credit_value is None:
+            raise ValueError(
+                "The upgrade bill is missing its prorated credit record."
+            )
+
+        try:
+            stored_credit = money(credit_value)
+        except Exception:
+            raise ValueError("The stored prorated credit is invalid.")
+
+        if stored_credit != expected_credit:
+            raise ValueError(
+                "The stored prorated credit does not match the current "
+                "subscription. Please generate a new upgrade bill."
+            )
+
+        # Validate nested quote credit when present.
+        stored_quote_credit = stored_quote.get("credit")
+
+        if stored_quote_credit is not None:
+            if money(stored_quote_credit) != expected_credit:
+                raise ValueError(
+                    "The stored quote credit does not match the "
+                    "current subscription."
+                )
+
+        # --------------------------------------------------
+        # DETERMINE SUBSCRIPTION TERM
+        # --------------------------------------------------
+
+        if old_cycle == target_cycle:
+
+            # Same-cycle upgrade retains the existing term.
+            start_date = current.start_date
+            end_date = current.end_date
+            duration_months = current.duration_months
+
+            if not start_date:
+                raise ValueError(
+                    "The existing subscription has no start date."
+                )
+
+            if not end_date:
+                duration_months = (
+                    duration_months or get_cycle_months(old_cycle)
+                )
+                end_date = start_date + relativedelta(
+                    months=duration_months
+                )
+
+        else:
+            # A billing-cycle change starts a fresh term.
+            duration_months = get_cycle_months(target_cycle)
+            start_date = paid_date
+            end_date = start_date + relativedelta(
+                months=duration_months
+            )
+
+        # --------------------------------------------------
+        # APPLY THE VALIDATED UPGRADE
+        # --------------------------------------------------
+
+        current.package = target_package
+        current.billing_cycle = target_cycle
+        current.custom_capacity = custom_capacity
+
+        current.start_date = start_date
+        current.end_date = end_date
+        current.duration_months = duration_months
+
+        if target_cycle == MONTHLY:
+            current.locked_rate = target_package.rate_per_member_monthly
+        else:
+            current.locked_rate = target_package.rate_per_member_yearly
+
+        current.locked_capacity = target_package.member_limit
+        current.locked_package_name = target_package.name
+
+        current.pricing_origin = "UPGRADE"
+        current.upgrade_date = paid_date
+        current.upgrade_from_package = old_package
+
+        # Record the freshly validated credit, not an untrusted bill value.
+        current.pro_rata_credit = expected_credit
+
+        current.payment_status = "PAID"
+        current.is_active = True
+
+        current.save(update_fields=[
+            "package",
+            "billing_cycle",
+            "custom_capacity",
+            "start_date",
+            "end_date",
+            "duration_months",
+            "locked_rate",
+            "locked_capacity",
+            "locked_package_name",
+            "pricing_origin",
+            "upgrade_date",
+            "upgrade_from_package",
+            "pro_rata_credit",
+            "payment_status",
+            "is_active",
+            "updated_at",
+        ])
+
+        return current
 
 
 def calculate_package_pricing(package, billing_cycle):

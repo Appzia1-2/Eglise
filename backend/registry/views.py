@@ -686,53 +686,109 @@ class SubscribeAPIView(APIView):
         )
 
 
+
+
 class UpgradeAPIView(APIView):
     permission_classes = [IsAuthenticated, IsChurchUser]
 
     @transaction.atomic
     def post(self, request):
         church = request.user.church
-        subscription = getattr(church, "subscription", None)
 
         # -------------------------------------------------
-        # BASIC GUARDS
+        # LOCK SUBSCRIPTION
         # -------------------------------------------------
+        subscription = (
+            ChurchSubscription.objects
+            .select_for_update()
+            .select_related("package")
+            .filter(church=church)
+            .first()
+        )
+
         if not subscription or not subscription.is_active:
             return Response(
-                {"detail": "No active subscription"},
+                {"detail": "No active subscription."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         if subscription.is_expired():
             return Response(
-                {"detail": "Your subscription has expired. Please renew before upgrading."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        if Bill.objects.filter(subscription=subscription, status="UNPAID").exists():
-            return Response(
-                {"detail": "Please clear pending bill first"},
+                {
+                    "detail": (
+                        "Your subscription has expired. "
+                        "Please renew before upgrading."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         # -------------------------------------------------
-        # INPUT
+        # CHECK PENDING BILLS
+        # -------------------------------------------------
+        if Bill.objects.filter(
+            subscription=subscription,
+            status="UNPAID",
+        ).exists():
+            return Response(
+                {"detail": "Please clear pending bills first."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # -------------------------------------------------
+        # INPUT VALIDATION
         # -------------------------------------------------
         package_id = request.data.get("package_id")
-        billing_cycle = request.data.get("billing_cycle")
-        capacity = request.data.get("capacity")
+        billing_cycle = str(
+            request.data.get("billing_cycle", "")
+        ).strip().upper()
+
+        capacity_input = request.data.get("capacity")
 
         if not package_id or not billing_cycle:
             return Response(
-                {"detail": "package_id and billing_cycle are required"},
+                {
+                    "detail": (
+                        "package_id and billing_cycle are required."
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        target_package = get_object_or_404(Package, id=package_id, is_active=True)
+        if billing_cycle not in ("MONTHLY", "YEARLY"):
+            return Response(
+                {"detail": "Invalid billing cycle."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # -------------------------------------------------
-        # CANNOT PICK THE CURRENT PACKAGE
+        # TARGET PACKAGE
         # -------------------------------------------------
+        try:
+            target_package = Package.objects.get(
+                pk=package_id,
+                is_active=True,
+            )
+        except (
+            Package.DoesNotExist,
+            ValueError,
+            TypeError,
+        ):
+            return Response(
+                {"detail": "Selected package is unavailable."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if target_package.member_limit is None:
+            return Response(
+                {
+                    "detail": (
+                        "Selected package has no member limit."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if target_package.id == subscription.package_id:
             return Response(
                 {"detail": "You are already on this package."},
@@ -740,48 +796,65 @@ class UpgradeAPIView(APIView):
             )
 
         # -------------------------------------------------
-        # TARGET MUST BE HIGHER
+        # CURRENT CAPACITY
         # -------------------------------------------------
         baseline = get_upgrade_baseline(subscription)
-        if baseline >= target_package.member_limit:
+
+        if target_package.member_limit <= baseline:
             return Response(
                 {
                     "detail": (
-                        f"Target package ({target_package.member_limit} "
-                        f"members) must be larger than current "
-                        f"({int(baseline)})."
+                        "Target package must have a higher "
+                        "member capacity than your current package."
                     )
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         # -------------------------------------------------
-        # CAPACITY VALIDATION
+        # CUSTOM CAPACITY
         # -------------------------------------------------
-        if capacity:
-            try:
-                capacity = int(capacity)
-            except (ValueError, TypeError):
+        if capacity_input not in (None, ""):
+            if isinstance(capacity_input, bool):
                 return Response(
-                    {"detail": "Invalid capacity"},
+                    {"detail": "Invalid member capacity."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            if capacity > target_package.member_limit:
+            try:
+                capacity = int(capacity_input)
+            except (ValueError, TypeError):
                 return Response(
-                    {
-                        "detail": (
-                            f"Capacity exceeds package limit of "
-                            f"{target_package.member_limit}"
-                        )
-                    },
+                    {"detail": "Invalid member capacity."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
             capacity = target_package.member_limit
 
+        if capacity <= baseline:
+            return Response(
+                {
+                    "detail": (
+                        "Requested capacity must exceed "
+                        "your current subscription capacity."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if capacity > target_package.member_limit:
+            return Response(
+                {
+                    "detail": (
+                        "Requested capacity exceeds the "
+                        "target package limit."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         # -------------------------------------------------
-        # CALCULATE PRORATED UPGRADE
+        # SERVER-SIDE PRORATED QUOTE
         # -------------------------------------------------
         result = calculate_prorated_upgrade_amount(
             subscription=subscription,
@@ -792,14 +865,44 @@ class UpgradeAPIView(APIView):
 
         if result["amount"] <= 0:
             return Response(
-                {"detail": "No payable upgrade amount"},
+                {"detail": "No payable upgrade amount."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        new_duration = (
+            12 if billing_cycle == "YEARLY" else 1
+        )
+
         # -------------------------------------------------
-        # CREATE BILL
+        # CREATE UNPAID UPGRADE BILL
         # -------------------------------------------------
-        new_duration = 12 if billing_cycle == "YEARLY" else 1
+        bill_breakdown = {
+            "items": [
+                result["breakdown"]
+            ],
+            "grand_total": float(result["amount"]),
+            "credit_generated": float(result["credit"]),
+
+            "quote": {
+                "amount": float(result["amount"]),
+                "credit": float(result["credit"]),
+                "breakdown": result["breakdown"],
+            },
+
+            "package_name": target_package.name,
+            "source": "CHURCH_SELF_SERVICE_UPGRADE",
+
+            "apply": {
+                "package_id": target_package.id,
+                "billing_cycle": billing_cycle,
+                "duration_months": new_duration,
+                "custom_capacity": (
+                    capacity
+                    if capacity != target_package.member_limit
+                    else None
+                ),
+            },
+        }
 
         bill = Bill.objects.create(
             church=church,
@@ -808,33 +911,27 @@ class UpgradeAPIView(APIView):
             billing_cycle=billing_cycle,
             duration_months=new_duration,
             amount=result["amount"],
-            breakdown={
-                "items": [result["breakdown"]],
-                "grand_total": float(result["amount"]),
-                "credit_generated": float(result["credit"]),
-                "package_name": target_package.name,
-                "apply": {
-                    "package_id": target_package.id,
-                    "billing_cycle": billing_cycle,
-                    "duration_months": new_duration,
-                    "custom_capacity": (
-                        capacity
-                        if capacity != target_package.member_limit
-                        else None
-                    ),
-                },
-            },
+            status="UNPAID",
+            breakdown=bill_breakdown,
         )
 
+        # -------------------------------------------------
+        # RESPONSE
+        # -------------------------------------------------
         return Response(
             {
-                "detail": "Upgrade bill generated",
+                "detail": "Upgrade bill generated successfully.",
                 "bill_id": bill.id,
-                "amount": bill.amount,
+                "amount": float(bill.amount),
                 "payment_status": bill.status,
+                "package_name": target_package.name,
+                "billing_cycle": billing_cycle,
+                "capacity": capacity,
+                "credit_generated": float(result["credit"]),
             },
             status=status.HTTP_201_CREATED,
         )
+
     
 class ChurchDashboardAPIView(APIView):
     permission_classes = [IsAuthenticated, IsChurchAuthenticated]
@@ -1212,6 +1309,18 @@ class UpgradeRequestAPIView(APIView):
                 status=400,
             )
 
+        billing_cycle = str(
+            request.data.get("billing_cycle")
+            or subscription.billing_cycle
+            or "YEARLY"
+        ).strip().upper()
+
+        if billing_cycle not in ("MONTHLY", "YEARLY"):
+            return Response(
+                {"detail": "Invalid billing cycle. Choose MONTHLY or YEARLY."},
+                status=400,
+            )
+
         UpgradeRequest.objects.create(
             church=church,
             current_package=subscription.package,
@@ -1223,6 +1332,7 @@ class UpgradeRequestAPIView(APIView):
             preferred_contact=request.data.get("preferred_contact", ""),
             preferred_date=request.data.get("preferred_date") or None,
             reason=request.data.get("requirements", ""),
+            requested_billing_cycle=billing_cycle,
             status="PENDING",
         )
 
@@ -7236,6 +7346,7 @@ class ReceiptPaymentStatutoryAPIView(APIView):
                 "name": name,
                 "depth": depth,
                 "row_type": row_type,
+                "hide_amount": str(code).strip() in ("1000", "6100"),
                 "current_year": (
                     round(cur, 2)
                     if cur is not None

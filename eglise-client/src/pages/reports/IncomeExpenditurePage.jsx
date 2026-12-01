@@ -172,7 +172,7 @@ const StatutoryRow = ({ row, mode = "screen" }) => {
   const indentPx = [0, 20, 40, 60][depth] ?? 40;
 
   const prefix =
-    isSection && section ? `${section}.  ` : "";
+  section && Number(depth) === 0 ? `${section}.  ` : "";
 
   const cellPad = isPrint ? "4px 6px" : "6px 8px";
   const fontSize = isPrint ? "9.5px" : "11.5px";

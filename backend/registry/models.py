@@ -586,47 +586,76 @@ class ChurchSubscription(models.Model):
     # SAVE
     # ============================================================
 
+    
     def save(self, *args, **kwargs):
         """
-        Snapshot package pricing on purchase and automatically
-        calculate the subscription end date.
+        Capture package pricing once and initialize subscription dates.
 
-        TAX IS NOT CALCULATED HERE.
-        Tax is handled separately by the Bill model.
+        Never recalculate an existing subscription's expiry date
+        during ordinary updates.
         """
 
-        # Capture package terms once at purchase.
-        #
-        # The API can clear locked_rate when the church changes
-        # package or billing cycle. That represents a fresh purchase,
-        # so the package pricing is captured again.
-        if self.locked_rate is None and self.package_id:
+        is_new = self._state.adding
+        update_fields = kwargs.get("update_fields")
 
-            if self.billing_cycle == 'MONTHLY':
-                self.locked_rate = (
-                    self.package.rate_per_member_monthly
-                )
+        snapshot_changed = False
+
+        if isinstance(self.start_date, datetime):
+            self.start_date = self.start_date.date()
+
+        # Capture purchase-time pricing only when missing.
+        if self.locked_rate is None and self.package_id:
+            if self.billing_cycle == "MONTHLY":
+                self.locked_rate = self.package.rate_per_member_monthly
             else:
-                self.locked_rate = (
-                    self.package.rate_per_member_yearly
-                )
+                self.locked_rate = self.package.rate_per_member_yearly
 
             self.locked_capacity = self.package.member_limit
             self.locked_package_name = self.package.name
+            snapshot_changed = True
 
-        # Calculate subscription end date.
-        if self.start_date and self.duration_months:
-
-            # Ensure start_date is a date object
-            if isinstance(self.start_date, datetime):
-                self.start_date = self.start_date.date()
-
+        # Initialize the expiry date only when missing.
+        if (
+            self.start_date
+            and self.duration_months
+            and not self.end_date
+        ):
             self.end_date = (
                 self.start_date
                 + relativedelta(months=self.duration_months)
             )
 
+        if update_fields is not None and not is_new:
+            fields = set(update_fields)
+
+            if snapshot_changed:
+                fields.update({
+                    "locked_rate",
+                    "locked_capacity",
+                    "locked_package_name",
+                })
+
+            if self.end_date:
+                fields.add("end_date")
+
+            fields.add("updated_at")
+            kwargs["update_fields"] = fields
+
         super().save(*args, **kwargs)
+
+        # auto_now_add assigns start_date during initial creation.
+        if (
+            is_new
+            and self.start_date
+            and self.duration_months
+            and not self.end_date
+        ):
+            self.end_date = (
+                self.start_date
+                + relativedelta(months=self.duration_months)
+            )
+            super().save(update_fields=["end_date", "updated_at"])
+
 
     # ============================================================
     # DATE & EXPIRATION METHODS
@@ -638,7 +667,7 @@ class ChurchSubscription(models.Model):
         if not self.end_date:
             return False
 
-        return self.end_date < date.today()
+        return self.end_date < timezone.localdate()
 
     def expires_in_days(self):
         """Get number of days until expiration."""
@@ -646,11 +675,10 @@ class ChurchSubscription(models.Model):
         if not self.end_date:
             return None
 
-        days_left = (
-            self.end_date - date.today()
-        ).days
-
-        return max(0, days_left)
+        return max(
+            0,
+            (self.end_date - timezone.localdate()).days
+        )
 
     def get_used_days(self):
         """Get number of days used in current subscription."""
@@ -658,14 +686,12 @@ class ChurchSubscription(models.Model):
         if not self.start_date:
             return 0
 
-        today = date.today()
+        today = timezone.localdate()
 
         if today < self.start_date:
             return 0
 
-        return (
-            today - self.start_date
-        ).days
+        return (today - self.start_date).days
 
     def get_remaining_days(self):
         """Get number of days remaining in current subscription."""
@@ -673,14 +699,12 @@ class ChurchSubscription(models.Model):
         if not self.end_date:
             return 0
 
-        today = date.today()
+        today = timezone.localdate()
 
         if today > self.end_date:
             return 0
 
-        return (
-            self.end_date - today
-        ).days
+        return (self.end_date - today).days
 
     def get_total_days(self):
         """Get total number of days in subscription period."""

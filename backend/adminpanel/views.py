@@ -542,9 +542,7 @@ def church_edit(request, pk):
                 total_amount = result["amount"]
                 credit_generated = result["credit"]
 
-                if credit_generated > 0:
-                    subscription.credit_balance += credit_generated
-                    subscription.save(update_fields=["credit_balance"])
+                
 
                 if result["breakdown"]:
                     bill_items.append(result["breakdown"])
@@ -683,7 +681,7 @@ def bill_detail(request, pk):
     church = bill.church
 
     # =================================================
-    # 🔥 DERIVED BILL DETAILS (DISPLAY ONLY)
+    # DERIVED BILL DETAILS (DISPLAY ONLY)
     # =================================================
     members = None
     rate = None
@@ -692,9 +690,8 @@ def bill_detail(request, pk):
     items = breakdown.get("items", [])
 
     if items:
-        item = items[0]  # single-item billing system
+        item = items[0]
 
-        # MEMBERS
         if "capacity" in item:
             members = item["capacity"]
         elif subscription.package.is_custom:
@@ -702,74 +699,20 @@ def bill_detail(request, pk):
         else:
             members = subscription.package.member_limit
 
-        # RATE
         if bill.bill_type == "UPGRADE":
             rate = item.get("upgrade_rate")
         else:
             rate = item.get("rate")
 
     # =================================================
-    # POST: MARK BILL AS PAID
+    # POST: LEGACY MANUAL BILL PAYMENT DISABLED
     # =================================================
     if request.method == "POST":
-
-        if bill.status == "PAID":
-            return redirect("adminpanel:church_detail", pk=church.pk)
-
-        if subscription.package.is_trial:
-            return redirect("adminpanel:church_detail", pk=church.pk)
-
-        # 1️⃣ Mark bill PAID
-        bill.status = "PAID"
-        bill.paid_at = timezone.now()
-        bill.save(update_fields=["status", "paid_at"])
-
-        # 2️⃣ APPLY BILL EFFECTS
-        apply_data = (bill.breakdown or {}).get("apply")
-
-        if apply_data:
-            subscription.package_id = apply_data["package_id"]
-            subscription.billing_cycle = apply_data["billing_cycle"]
-            subscription.custom_capacity = apply_data.get("custom_capacity")
-
-            today = timezone.now().date()
-
-            if bill.bill_type == "NEW":
-                duration_months = apply_data["duration_months"]
-
-                subscription.start_date = today
-                subscription.end_date = today + relativedelta(
-                    months=duration_months
-                )
-                subscription.duration_months = duration_months
-
-                # 🔥 CRITICAL
-                subscription.pricing_origin = "BASE"
-
-            elif bill.bill_type == "UPGRADE":
-                remaining_months = 0
-
-                if items and "remaining_months" in items[0]:
-                    remaining_months = items[0]["remaining_months"]
-
-                subscription.start_date = today
-                subscription.end_date = today + relativedelta(
-                    months=remaining_months
-                )
-                subscription.duration_months = remaining_months
-
-                # 🔥 CRITICAL
-                subscription.pricing_origin = "UPGRADE"
-
-        subscription.payment_status = "PAID"
-        subscription.is_active = True
-        subscription.save()
-
-        church.is_active = True
-        church.save(update_fields=["is_active"])
-
-        return redirect("adminpanel:church_detail", pk=church.pk)
-
+        messages.error(
+            request,
+            "Legacy manual bill payment disabled. Please use the Payments workflow."
+        )
+        return redirect("adminpanel:bill_detail", pk=bill.pk)
     # =================================================
     # GET: RENDER PAGE
     # =================================================
@@ -823,38 +766,14 @@ def church_suspend(request, pk):
 
 
 @admin_required
-@transaction.atomic
 def church_activate(request, pk):
-    church = get_object_or_404(
-        Church,
-        pk=pk,
-        is_deleted=False
-    )
+    church = get_object_or_404(Church, pk=pk, is_deleted=False)
 
-    subscription = getattr(church, "churchsubscription", None)
-
-    # 🚫 Block activation if no subscription or unpaid
-    if not subscription or subscription.payment_status != "PAID":
-        messages.error(
-            request,
-            "Church cannot be activated until payment is completed."
-        )
-        return redirect("adminpanel:church_detail", pk=pk)
-
-    # ✅ Activate church + subscription
-    church.is_active = True
-    church.save(update_fields=["is_active"])
-
-    subscription.is_active = True
-    subscription.save(update_fields=["is_active"])
-
-    messages.success(
+    messages.error(
         request,
-        "Church activated successfully."
+        "Manual church activation is disabled. Complete the NEW subscription payment to activate the church."
     )
-
-    return redirect("adminpanel:church_detail", pk=pk)
-
+    return redirect("adminpanel:church_detail", pk=church.pk)
 
 @admin_required
 @transaction.atomic

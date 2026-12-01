@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
-  Avatar,
   Badge,
   Box,
   Button,
@@ -20,41 +19,37 @@ import {
 
 import {
   LuArrowLeft,
+  LuArrowRight,
+  LuBookOpen,
   LuCalendarDays,
   LuFileDown,
+  LuGlobe,
   LuInfo,
-  LuMapPin,
   LuPencil,
-  LuPhone,
   LuPrinter,
   LuUser,
   LuUsers,
-  LuHeart,
-  LuChurch,
-  LuMail,
-  LuUserRound,
-  LuUserPlus,
 } from "react-icons/lu";
 
 import Navbar from "../components/Navbar";
 import Footer from "../components/Footer";
 import { getMarriage } from "../api/registryServices";
 
-// ✅ NEW: import the print modal
 import MarriageRegisterPrintModal from "./MarriageRegisterPrintModal";
 
 /* ============================================================
    COLORS
 ============================================================ */
 
-const RED = "#B40000";
-const RED_DARK = "#970000";
+const RED = "#D7191F";
+const RED_DARK = "#B40000";
 const NAVY = "#14245B";
-const NAVY_LIGHT = "#26396C";
-const TEXT = "#26345A";
 const MUTED = "#68758F";
-const BORDER = "#DCE4EF";
-const PAGE_BG = "#FFFFFF";
+const BLUE = "#1E55B3";
+const BORDER = "#E1E7F0";
+const DIVIDER = "#E4E9F1";
+const PINK = "#FDECEC";
+const PINK_BORDER = "#F7CFCF";
 
 /* ============================================================
    HELPERS
@@ -66,98 +61,132 @@ const formatDate = (dateString) => {
   if (Number.isNaN(date.getTime())) return dateString;
   return date.toLocaleDateString("en-GB", {
     day: "2-digit",
-    month: "short",
+    month: "long",
     year: "numeric",
   });
 };
 
-const getInitials = (name) => {
-  if (!name) return "M";
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .map((item) => item[0])
-    .join("")
-    .substring(0, 2)
-    .toUpperCase();
+const getGroomName = (m) => m?.groom_member?.name || m?.groom_name || "—";
+const getBrideName = (m) => m?.bride_member?.name || m?.bride_name || "—";
+
+const getMarriageTypeLabel = (m) =>
+  m?.marriage_type === "TRANSFER_BRIDE" ? "Transfer Marriage" : "Holy Matrimony";
+
+const getBrideTypeLabel = (m) => {
+  if (m?.marriage_type === "TRANSFER_BRIDE") return "Transfer Bride";
+  if (m?.bride_member) return "Same Parish";
+  return "Other Parish";
 };
 
-const getGroomName = (marriage) => {
-  return marriage?.groom_member?.name || marriage?.groom_name || "—";
-};
-
-const getBrideName = (marriage) => {
-  return marriage?.bride_member?.name || marriage?.bride_name || "—";
-};
-
-const getMarriageTypeLabel = (marriage) => {
-  if (marriage?.marriage_type === "TRANSFER_BRIDE") return "Transfer";
-  return "Sacramental";
-};
-
-const getBrideTypeLabel = (marriage) => {
-  if (marriage?.marriage_type === "TRANSFER_BRIDE") return "Transfer Bride";
-  if (marriage?.bride_member) return "Same Parish Bride";
-  return "Other Parish Bride";
+// "Joseph" -> "Joseph Family", "Joseph Family" stays as is
+const withFamily = (name) => {
+  if (!name || name === "—") return "—";
+  return /family$/i.test(String(name).trim()) ? name : `${name} Family`;
 };
 
 /* ============================================================
-   INFO ROW
+   RINGS ICON (two rings + heart)
 ============================================================ */
 
-const InfoRow = ({ icon, label, value, width = "140px", mb = 0 }) => {
-  if (!value && value !== 0) return null;
+const RingsIcon = ({ size = 64 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 64 64"
+    fill="none"
+    stroke={RED}
+    strokeWidth="2.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <circle cx="24" cy="42" r="13" />
+    <circle cx="40" cy="42" r="13" />
+    <path d="M32 25 C32 25 24 20 24 14.5 C24 11.5 26 9.5 28.6 9.5 C30.3 9.5 31.5 10.5 32 11.6 C32.5 10.5 33.7 9.5 35.4 9.5 C38 9.5 40 11.5 40 14.5 C40 20 32 25 32 25 Z" />
+  </svg>
+);
 
-  return (
-    <Flex align="center" gap="10px" minW="0" mb={mb}>
-      {icon && (
-        <Box color={NAVY} flexShrink="0" fontSize="18px">
-          {icon}
-        </Box>
-      )}
-      <Text fontSize="11px" color={MUTED} minW={width} flexShrink="0">
-        {label}
-      </Text>
-      <Text
-        fontSize="11px"
-        color={NAVY}
-        fontWeight="500"
-        minW="0"
-        overflow="hidden"
-        textOverflow="ellipsis"
-        whiteSpace="nowrap"
-      >
-        {value || "—"}
-      </Text>
-    </Flex>
-  );
-};
+/* ============================================================
+   FIELD (label + value)
+============================================================ */
+
+const Field = ({ label, value, labelWidth = "135px", stacked = false }) => (
+  <Flex
+    direction={stacked ? "column" : "row"}
+    align={stacked ? "flex-start" : "flex-start"}
+    gap={stacked ? "6px" : "0"}
+    minW="0"
+  >
+    <Text
+      fontSize="12.5px"
+      fontWeight="700"
+      color={NAVY}
+      minW={stacked ? "0" : labelWidth}
+      flexShrink="0"
+      lineHeight="1.4"
+    >
+      {label}
+    </Text>
+    <Text fontSize="14px" color={NAVY} lineHeight="1.4" minW="0" wordBreak="break-word">
+      {value || value === 0 ? value : "—"}
+    </Text>
+  </Flex>
+);
 
 /* ============================================================
    SECTION CARD
 ============================================================ */
 
-const SectionCard = ({ title, icon, children }) => {
-  return (
-    <Box
-      bg="white"
-      border="1px solid"
-      borderColor={BORDER}
-      borderRadius="7px"
-      px={{ base: "14px", md: "18px" }}
-      py="12px"
-      width="100%"
-    >
-      <Flex align="center" gap="9px" mb="8px">
-        <Box color={RED}>{icon}</Box>
-        <Text color={NAVY} fontSize="16px" fontWeight="700">
-          {title}
-        </Text>
-      </Flex>
+const SectionCard = ({ title, icon, children }) => (
+  <Box
+    bg="white"
+    border="1px solid"
+    borderColor={BORDER}
+    borderRadius="8px"
+    px={{ base: "16px", md: "16px" }}
+    py="14px"
+    width="100%"
+  >
+    <Flex align="center" gap="14px" mb="16px">
+      <Center
+        w="44px"
+        h="44px"
+        borderRadius="full"
+        bg={PINK}
+        border="1px solid"
+        borderColor={PINK_BORDER}
+        color={RED}
+        flexShrink="0"
+      >
+        {icon}
+      </Center>
+      <Text color={NAVY} fontSize="18px" fontWeight="600">
+        {title}
+      </Text>
+    </Flex>
+    {children}
+  </Box>
+);
+
+/* ============================================================
+   COLUMN WRAPPER (with divider)
+============================================================ */
+
+const Col = ({ children, first, last, cols = 3 }) => (
+  <Box
+    pl={{ md: first ? "4px" : "28px" }}
+    pr={{ md: last ? "0" : "28px" }}
+    borderRight={{ md: last ? "none" : `1px solid ${DIVIDER}` }}
+    borderTop={{ base: first ? "none" : `1px solid ${DIVIDER}`, md: "none" }}
+    pt={{ base: first ? "0" : "12px", md: "0" }}
+    mt={{ base: first ? "0" : "12px", md: "0" }}
+    minW="0"
+    gridColumn={{ md: cols === 2 ? "auto" : "auto" }}
+  >
+    <VStack align="stretch" gap="14px">
       {children}
-    </Box>
-  );
-};
+    </VStack>
+  </Box>
+);
 
 /* ============================================================
    MARRIAGE VIEW PAGE
@@ -169,16 +198,13 @@ const MarriageViewPage = () => {
 
   const [marriage, setMarriage] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  // ✅ NEW: state for print modal
   const [isPrintOpen, setIsPrintOpen] = useState(false);
 
-  /* ==========================================================
-     FETCH DATA
-  ========================================================== */
+  /* ---------------- FETCH ---------------- */
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const fetchData = async () => {
@@ -195,18 +221,10 @@ const MarriageViewPage = () => {
     }
   };
 
-  /* ==========================================================
-     HANDLERS
-  ========================================================== */
+  // Print and PDF both go through the print modal (it has Print + Download PDF)
+  const openPrintModal = () => setIsPrintOpen(true);
 
-  // ✅ NEW: open print modal instead of window.print()
-  const handlePrint = () => {
-    setIsPrintOpen(true);
-  };
-
-  /* ==========================================================
-     LOADING
-  ========================================================== */
+  /* ---------------- LOADING ---------------- */
 
   if (loading) {
     return (
@@ -220,25 +238,21 @@ const MarriageViewPage = () => {
     );
   }
 
-  /* ==========================================================
-     NOT FOUND
-  ========================================================== */
+  /* ---------------- NOT FOUND ---------------- */
 
   if (!marriage) {
     return (
       <Box minH="100vh" display="flex" flexDirection="column">
         <Navbar />
         <Center flex="1">
-          <Text color={TEXT}>Marriage record not found.</Text>
+          <Text color={NAVY}>Marriage record not found.</Text>
         </Center>
         <Footer />
       </Box>
     );
   }
 
-  /* ==========================================================
-     DATA
-  ========================================================== */
+  /* ---------------- DATA ---------------- */
 
   const groomName = getGroomName(marriage);
   const brideName = getBrideName(marriage);
@@ -246,541 +260,461 @@ const MarriageViewPage = () => {
   const brideType = getBrideTypeLabel(marriage);
   const isTransfer = marriage?.marriage_type === "TRANSFER_BRIDE";
 
-  const familyName =
-    marriage?.family?.family_name ||
-    marriage?.family_name ||
-    marriage?.groom_member?.family?.family_name ||
-    marriage?.bride_member?.family?.family_name ||
-    "—";
+  const groomFamily = withFamily(
+    marriage?.groom_family_name ||
+      marriage?.groom_member?.family?.family_name ||
+      marriage?.family?.family_name ||
+      marriage?.family_name ||
+      "—"
+  );
+
+  const brideFamily = withFamily(
+    marriage?.bride_family_name ||
+      marriage?.bride_member?.family?.family_name ||
+      "—"
+  );
+
+  const registerNo = marriage?.register_number || "—";
+
+  const updatedBy =
+    marriage?.updated_by_name ||
+    marriage?.updated_by?.name ||
+    marriage?.updated_by_username ||
+    "";
+
+  const updatedLabel = marriage?.updated_at
+    ? `Last updated ${formatDate(marriage.updated_at)}${
+        updatedBy ? ` by ${updatedBy}` : ""
+      }`
+    : "Last updated —";
+
+  const ghostBtn = {
+    h: "42px",
+    px: "22px",
+    bg: "white",
+    color: RED,
+    border: "1px solid",
+    borderColor: RED,
+    borderRadius: "6px",
+    fontSize: "13px",
+    fontWeight: "500",
+    _hover: { bg: "#FFF8F8" },
+  };
 
   return (
-    <Box minH="100vh" display="flex" flexDirection="column" bg={PAGE_BG}>
+    <Box minH="100vh" display="flex" flexDirection="column" bg="white">
       <Navbar />
 
       <Box
         flex="1"
-        px={{ base: "18px", sm: "24px", md: "30px", lg: "42px", xl: "48px" }}
-        pt={{ base: "18px", md: "20px" }}
-        pb="20px"
+        px={{ base: "18px", sm: "24px", md: "30px", lg: "32px" }}
+        pt={{ base: "16px", md: "18px" }}
+        pb="22px"
       >
-        <Box maxW="1580px" mx="auto" width="100%">
-          {/* ==================================================
-              BREADCRUMB
-          ================================================== */}
-
-          <Flex align="center" gap="8px" mb="10px" fontSize="11px">
-            <Text
-              color="#667085"
-              cursor="pointer"
-              onClick={() => navigate("/marriage")}
-            >
+        <Box maxW="1680px" mx="auto" width="100%">
+          {/* BREADCRUMB */}
+          <Flex align="center" gap="10px" mb="14px" fontSize="12.5px" flexWrap="wrap">
+            <Text color={BLUE} cursor="pointer" onClick={() => navigate("/marriage")}>
               Masters
             </Text>
-            <Text color="#A3ADBE">/</Text>
-            <Text
-              color="#667085"
-              cursor="pointer"
-              onClick={() => navigate("/marriage")}
-            >
+            <Text color={BLUE}>/</Text>
+            <Text color={BLUE} cursor="pointer" onClick={() => navigate("/marriage")}>
               Marriage Register
             </Text>
-            <Text color="#A3ADBE">/</Text>
-            <Text color="#667085">Marriage Details</Text>
+            <Text color={BLUE}>/</Text>
+            <Text color={BLUE}>{registerNo}</Text>
+            <Text color={BLUE}>/</Text>
+            <Text color={BLUE}>Details</Text>
           </Flex>
 
-          {/* ==================================================
-              PAGE HEADER
-          ================================================== */}
-
+          {/* PAGE HEADER */}
           <Flex
             justify="space-between"
-            align={{ base: "flex-start", md: "center" }}
+            align={{ base: "flex-start", md: "flex-start" }}
             gap="15px"
-            mb="12px"
+            mb="16px"
             flexDirection={{ base: "column", md: "row" }}
           >
             <Box>
+              <Text
+                color={RED}
+                fontSize="12px"
+                fontWeight="500"
+                letterSpacing="0.2px"
+                textTransform="uppercase"
+              >
+                Marriage Registration
+              </Text>
               <Heading
                 color={NAVY}
-                fontSize={{ base: "25px", md: "29px", lg: "31px" }}
+                fontSize={{ base: "26px", md: "30px" }}
                 lineHeight="1.15"
                 fontWeight="700"
+                mt="2px"
               >
                 Marriage Details
               </Heading>
-              <Text color="#667085" fontSize="11px" mt="5px">
-                View marriage details, groom and bride information, and
-                ceremony details.
+              <Text color={MUTED} fontSize="12.5px" mt="6px">
+                View marriage, couple and ceremony information.
               </Text>
             </Box>
 
-            <HStack gap="10px" flexWrap="wrap">
-              <Button
-                h="40px"
-                px="18px"
-                bg="white"
-                color={RED}
-                border="1px solid"
-                borderColor={RED}
-                borderRadius="5px"
-                fontSize="11px"
-                fontWeight="500"
-                onClick={() => navigate("/marriage")}
-                _hover={{ bg: "#FFF8F8" }}
-              >
-                <LuArrowLeft size={17} />
-                <Text ml="6px">Back</Text>
+            <HStack gap="12px" flexWrap="wrap">
+              <Button {...ghostBtn} onClick={() => navigate("/marriage")}>
+                <LuArrowLeft size={18} />
+                <Text ml="8px">Back</Text>
               </Button>
 
-              {/* ✅ UPDATED: opens print modal */}
-              <Button
-                h="40px"
-                px="18px"
-                bg="white"
-                color={RED}
-                border="1px solid"
-                borderColor={RED}
-                borderRadius="5px"
-                fontSize="11px"
-                fontWeight="500"
-                onClick={handlePrint}
-                _hover={{ bg: "#FFF8F8" }}
-              >
-                <LuPrinter size={17} />
-                <Text ml="6px">Print</Text>
+              <Button {...ghostBtn} onClick={openPrintModal}>
+                <LuPrinter size={18} />
+                <Text ml="8px">Print</Text>
+              </Button>
+
+              <Button {...ghostBtn} onClick={openPrintModal}>
+                <LuFileDown size={18} />
+                <Text ml="8px">Generate PDF</Text>
               </Button>
 
               <Button
-                h="40px"
-                px="18px"
+                h="42px"
+                px="24px"
                 bg={RED}
                 color="white"
-                borderRadius="5px"
-                fontSize="11px"
+                borderRadius="6px"
+                fontSize="13px"
                 fontWeight="500"
                 onClick={() => navigate(`/marriage/${id}/edit`)}
                 _hover={{ bg: RED_DARK }}
               >
-                <LuPencil size={17} />
-                <Text ml="6px">Edit Marriage</Text>
+                <LuPencil size={18} />
+                <Text ml="8px">Edit Marriage</Text>
               </Button>
             </HStack>
           </Flex>
 
-          {/* ==================================================
-              MAIN TWO COLUMN AREA
-          ================================================== */}
-
+          {/* MAIN TWO COLUMN AREA */}
           <Grid
-            templateColumns={{ base: "1fr", lg: "380px 1fr" }}
-            gap={{ base: "14px", lg: "26px" }}
+            templateColumns={{ base: "1fr", lg: "400px 1fr" }}
+            gap="14px"
             alignItems="start"
           >
-            {/* =================================================
-                LEFT PROFILE CARD
-            ================================================= */}
-
+            {/* LEFT PROFILE CARD */}
             <Box
               bg="white"
               border="1px solid"
               borderColor={BORDER}
               borderRadius="8px"
-              px="24px"
-              py="16px"
+              px="30px"
+              py="20px"
             >
-              <VStack gap="7px" align="center">
-                <Avatar.Root size="2xl">
-                  <Avatar.Fallback bg="#FFE8EB" color={RED} fontSize="28px" fontWeight="700">
-                    <LuHeart size={40} />
-                  </Avatar.Fallback>
-                </Avatar.Root>
+              <VStack gap="10px" align="center">
+                <Center
+                  w="122px"
+                  h="122px"
+                  borderRadius="full"
+                  bg={PINK}
+                  border="1px solid"
+                  borderColor={PINK_BORDER}
+                >
+                  <RingsIcon size={70} />
+                </Center>
 
                 <Heading
                   color={NAVY}
                   fontSize="22px"
-                  lineHeight="1.1"
+                  lineHeight="1.25"
                   fontWeight="700"
                   textAlign="center"
+                  mt="8px"
                 >
                   {groomName} & {brideName}
                 </Heading>
 
-                <Flex align="center" justify="center" gap="8px" color="#62708B" fontSize="13px" flexWrap="wrap" textAlign="center">
-                  <Text>{marriageType}</Text>
+                <Flex
+                  align="center"
+                  justify="center"
+                  gap="10px"
+                  color="#62708B"
+                  fontSize="14px"
+                  flexWrap="wrap"
+                >
+                  <Text>Marriage No.</Text>
                   <Text>•</Text>
-                  <Text>{formatDate(marriage?.date)}</Text>
+                  <Text>{registerNo}</Text>
                 </Flex>
 
-                <Badge
-                  display="inline-flex"
-                  alignItems="center"
-                  gap="7px"
-                  px="12px"
-                  py="6px"
-                  bg="#E9F8ED"
+                <HStack gap="10px" mt="4px">
+                  <Badge
+                    px="14px"
+                    py="6px"
+                    bg={PINK}
+                    border="1px solid"
+                    borderColor={PINK_BORDER}
+                    color={RED}
+                    borderRadius="5px"
+                    fontSize="13px"
+                    fontWeight="500"
+                    textTransform="none"
+                  >
+                    {brideType}
+                  </Badge>
+
+                  <Badge
+                    display="inline-flex"
+                    alignItems="center"
+                    gap="8px"
+                    px="14px"
+                    py="6px"
+                    bg="#E9F8ED"
+                    border="1px solid"
+                    borderColor="#B9E7C4"
+                    color="#25813B"
+                    borderRadius="5px"
+                    fontSize="13px"
+                    fontWeight="500"
+                    textTransform="none"
+                  >
+                    <Box w="11px" h="11px" borderRadius="full" bg="#16A34A" />
+                    Active
+                  </Badge>
+                </HStack>
+
+                <Flex align="center" gap="12px" color={NAVY} mt="10px">
+                  <LuCalendarDays size={24} />
+                  <Text fontSize="15px">{formatDate(marriage?.date)}</Text>
+                </Flex>
+              </VStack>
+
+              <Box h="1px" bg={DIVIDER} my="20px" mx="6px" />
+
+              {/* LINKED FAMILIES */}
+              <Flex align="center" gap="14px" mb="14px">
+                <Center
+                  w="44px"
+                  h="44px"
+                  borderRadius="full"
+                  bg={PINK}
                   border="1px solid"
-                  borderColor="#B9E7C4"
-                  color="#25813B"
-                  borderRadius="5px"
-                  fontSize="11px"
-                  fontWeight="500"
-                  mt="2px"
+                  borderColor={PINK_BORDER}
+                  color={RED}
+                  flexShrink="0"
                 >
-                  <Box w="10px" h="10px" borderRadius="full" bg="#16A34A" />
-                  Active
-                </Badge>
+                  <LuUsers size={22} />
+                </Center>
+                <Text color={NAVY} fontSize="18px" fontWeight="600">
+                  Linked Families
+                </Text>
+              </Flex>
+
+              <VStack align="stretch" gap="14px" pl="4px">
+                <Field label="Groom Family" value={groomFamily} labelWidth="138px" />
+                <Field label="Bride Family" value={brideFamily} labelWidth="138px" />
               </VStack>
 
-              <Box h="1px" bg="#E4E9F1" my="14px" />
-
-              <VStack align="stretch" gap="13px">
-                <InfoRow
-                  icon={<LuHeart size={22} />}
-                  label="Bride Type"
-                  value={brideType}
-                  width="92px"
-                />
-
-                <InfoRow
-                  icon={<LuChurch size={22} />}
-                  label="Register No."
-                  value={marriage?.register_number || "—"}
-                  width="92px"
-                />
-
-                <InfoRow
-                  icon={<LuUsers size={22} />}
-                  label="Family"
-                  value={familyName}
-                  width="92px"
-                />
-
-                {isTransfer && (
-                  <InfoRow
-                    icon={<LuMapPin size={22} />}
-                    label="Transfer To"
-                    value={marriage?.transfer_to || "—"}
-                    width="92px"
-                  />
-                )}
-              </VStack>
+              <Flex
+                as="button"
+                align="center"
+                gap="10px"
+                color={RED}
+                fontSize="15px"
+                mt="22px"
+                ml="4px"
+                onClick={() => navigate("/marriage")}
+                _hover={{ textDecoration: "underline" }}
+              >
+                <Text>View Register</Text>
+                <LuArrowRight size={18} />
+              </Flex>
             </Box>
 
-            {/* =================================================
-                RIGHT CONTENT
-            ================================================= */}
+            {/* RIGHT CONTENT */}
+            <VStack align="stretch" gap="14px">
+              {/* MARRIAGE INFORMATION */}
+              <SectionCard title="Marriage Information" icon={<LuUser size={22} />}>
+                <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="0">
+                  <Col first>
+                    <Field label="Marriage Type" value={marriageType} labelWidth="135px" />
+                    <Field
+                      label="Marriage Date"
+                      value={formatDate(marriage?.date)}
+                      labelWidth="135px"
+                    />
+                    <Field label="Bride Type" value={brideType} labelWidth="135px" />
+                  </Col>
 
-            <VStack align="stretch" gap="8px">
-              {/* =================================================
-                  GROOM & BRIDE
-              ================================================= */}
+                  <Col>
+                    <Field label="Groom's Family" value={groomFamily} labelWidth="160px" />
+                    <Field label="Groom Name" value={groomName} labelWidth="160px" />
+                    {isTransfer && (
+                      <Field
+                        label="Confession Date"
+                        value={
+                          marriage?.groom_confession_date
+                            ? formatDate(marriage.groom_confession_date)
+                            : "—"
+                        }
+                        labelWidth="160px"
+                      />
+                    )}
+                    {isTransfer && (
+                      <Field
+                        label="Groom Phone"
+                        value={marriage?.groom_phone || "—"}
+                        labelWidth="160px"
+                      />
+                    )}
+                  </Col>
 
-              <SectionCard title="Groom & Bride" icon={<LuUsers size={21} />}>
-                <Grid
-                  templateColumns={{ base: "1fr", md: "1fr 1fr" }}
-                  gap="0"
-                >
-                  {/* Groom */}
-                  <Box
-                    pr={{ md: "22px" }}
-                    borderRight={{ md: "1px solid #E0E6EF" }}
-                  >
-                    <Text fontSize="12px" fontWeight="700" color={NAVY} mb="8px">
-                      <LuUser style={{ display: "inline", marginRight: "6px" }} />
-                      Groom
-                    </Text>
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        label="Name"
-                        value={groomName}
-                        width="100px"
+                  <Col last>
+                    <Field label="Bride's Family" value={brideFamily} labelWidth="145px" />
+                    <Field label="Bride Name" value={brideName} labelWidth="145px" />
+                    {isTransfer && (
+                      <Field
+                        label="Confession Date"
+                        value={
+                          marriage?.bride_confession_date
+                            ? formatDate(marriage.bride_confession_date)
+                            : "—"
+                        }
+                        labelWidth="145px"
                       />
-                      <InfoRow
-                        label="Father"
-                        value={marriage?.groom_father || marriage?.groom_member?.father_name || "—"}
-                        width="100px"
+                    )}
+                    {isTransfer && (
+                      <Field
+                        label="Bride Phone"
+                        value={marriage?.bride_phone || "—"}
+                        labelWidth="145px"
                       />
-                      <InfoRow
-                        label="Mother"
-                        value={marriage?.groom_mother || marriage?.groom_member?.mother_name || "—"}
-                        width="100px"
+                    )}
+                    {isTransfer && (
+                      <Field
+                        label="Transfer To"
+                        value={marriage?.transfer_to || "—"}
+                        labelWidth="145px"
                       />
-                      <InfoRow
-                        label="Nationality"
-                        value={marriage?.groom_nationality || "—"}
-                        width="100px"
-                      />
-                      {isTransfer && (
-                        <InfoRow
-                          label="Confession Date"
-                          value={marriage?.groom_confession_date ? formatDate(marriage.groom_confession_date) : "—"}
-                          width="100px"
-                        />
-                      )}
-                      {isTransfer && (
-                        <InfoRow
-                          label="Phone"
-                          value={marriage?.groom_phone || "—"}
-                          width="100px"
-                        />
-                      )}
-                    </VStack>
-                  </Box>
-
-                  {/* Bride */}
-                  <Box
-                    pl={{ md: "22px" }}
-                    mt={{ base: "10px", md: "0" }}
-                    pt={{ base: "10px", md: "0" }}
-                    borderTop={{ base: "1px solid #E0E6EF", md: "none" }}
-                  >
-                    <Text fontSize="12px" fontWeight="700" color={NAVY} mb="8px">
-                      <LuUser style={{ display: "inline", marginRight: "6px" }} />
-                      Bride
-                    </Text>
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        label="Name"
-                        value={brideName}
-                        width="100px"
-                      />
-                      <InfoRow
-                        label="Father"
-                        value={marriage?.bride_father || marriage?.bride_member?.father_name || "—"}
-                        width="100px"
-                      />
-                      <InfoRow
-                        label="Mother"
-                        value={marriage?.bride_mother || marriage?.bride_member?.mother_name || "—"}
-                        width="100px"
-                      />
-                      <InfoRow
-                        label="Nationality"
-                        value={marriage?.bride_nationality || "—"}
-                        width="100px"
-                      />
-                      {isTransfer && (
-                        <InfoRow
-                          label="Confession Date"
-                          value={marriage?.bride_confession_date ? formatDate(marriage.bride_confession_date) : "—"}
-                          width="100px"
-                        />
-                      )}
-                      {isTransfer && (
-                        <InfoRow
-                          label="Phone"
-                          value={marriage?.bride_phone || "—"}
-                          width="100px"
-                        />
-                      )}
-                    </VStack>
-                  </Box>
+                    )}
+                  </Col>
                 </Grid>
               </SectionCard>
 
-              {/* =================================================
-                  MARRIAGE DETAILS
-              ================================================= */}
+              {/* NATIONALITY & WITNESSES */}
+              <SectionCard title="Nationality & Witnesses" icon={<LuGlobe size={22} />}>
+                <Grid templateColumns={{ base: "1fr", md: "1fr 1fr" }} gap="0">
+                  <Col first cols={2}>
+                    <Field
+                      label="Groom Nationality"
+                      value={marriage?.groom_nationality || "—"}
+                      labelWidth="180px"
+                    />
+                    <Field
+                      label="Bride Nationality"
+                      value={marriage?.bride_nationality || "—"}
+                      labelWidth="180px"
+                    />
+                  </Col>
 
-              <SectionCard
-                title="Marriage Details"
-                icon={<LuCalendarDays size={21} />}
-              >
-                <Grid
-                  templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }}
-                  gap="0"
-                >
-                  <Box
-                    pr={{ md: "18px" }}
-                    borderRight={{ md: "1px solid #E0E6EF" }}
-                  >
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        icon={<LuCalendarDays size={18} />}
-                        label="Marriage Date"
-                        value={formatDate(marriage?.date)}
-                        width="100px"
-                      />
-                      <InfoRow
-                        icon={<LuHeart size={18} />}
-                        label="Marriage Type"
-                        value={marriageType}
-                        width="100px"
-                      />
-                    </VStack>
-                  </Box>
-
-                  <Box
-                    px={{ md: "18px" }}
-                    py={{ base: "10px", md: "0" }}
-                    borderRight={{ md: "1px solid #E0E6EF" }}
-                    borderTop={{ base: "1px solid #E0E6EF", md: "none" }}
-                    borderBottom={{ base: "1px solid #E0E6EF", md: "none" }}
-                    my={{ base: "9px", md: "0" }}
-                  >
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        icon={<LuUserPlus size={18} />}
-                        label="Bride Type"
-                        value={brideType}
-                        width="100px"
-                      />
-                      <InfoRow
-                        icon={<LuUsers size={18} />}
-                        label="Family"
-                        value={familyName}
-                        width="100px"
-                      />
-                    </VStack>
-                  </Box>
-
-                  <Box pl={{ md: "18px" }}>
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        icon={<LuUser size={18} />}
-                        label="Minister"
-                        value={marriage?.minister_of_marriage || "—"}
-                        width="100px"
-                      />
-                      <InfoRow
-                        icon={<LuUserPlus size={18} />}
-                        label="Other Priests"
-                        value={marriage?.other_priests || "—"}
-                        width="100px"
-                      />
-                    </VStack>
-                  </Box>
+                  <Col last cols={2}>
+                    <Field
+                      label="Groom Side Witness"
+                      value={marriage?.witness_groom_side || "—"}
+                      labelWidth="236px"
+                    />
+                    <Field
+                      label="Bride Side Witness"
+                      value={marriage?.witness_bride_side || "—"}
+                      labelWidth="236px"
+                    />
+                  </Col>
                 </Grid>
               </SectionCard>
 
-              {/* =================================================
-                  WITNESSES
-              ================================================= */}
+              {/* CEREMONY & REMARKS */}
+              <SectionCard title="Ceremony & Remarks" icon={<LuBookOpen size={22} />}>
+                <Grid templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }} gap="0">
+                  <Col first>
+                    <Field
+                      label="Minister of Marriage"
+                      value={marriage?.minister_of_marriage || "—"}
+                      labelWidth="180px"
+                    />
+                  </Col>
 
-              <SectionCard
-                title="Witnesses"
-                icon={<LuUsers size={21} />}
-              >
-                <Grid
-                  templateColumns={{ base: "1fr", md: "1fr 1fr" }}
-                  gap="0"
-                >
-                  <Box
-                    pr={{ md: "22px" }}
-                    borderRight={{ md: "1px solid #E0E6EF" }}
-                  >
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        icon={<LuUser size={18} />}
-                        label="Groom Side"
-                        value={marriage?.witness_groom_side || "—"}
-                        width="100px"
-                      />
-                    </VStack>
-                  </Box>
+                  <Col>
+                    <Field
+                      label="Other Priests"
+                      value={marriage?.other_priests || "—"}
+                      stacked
+                    />
+                  </Col>
 
-                  <Box pl={{ md: "22px" }} mt={{ base: "10px", md: "0" }}>
-                    <VStack align="stretch" gap="7px">
-                      <InfoRow
-                        icon={<LuUser size={18} />}
-                        label="Bride Side"
-                        value={marriage?.witness_bride_side || "—"}
-                        width="100px"
-                      />
-                    </VStack>
-                  </Box>
+                  <Col last>
+                    <Field
+                      label="Remarks"
+                      value={marriage?.remarks || "—"}
+                      labelWidth="90px"
+                    />
+                  </Col>
                 </Grid>
               </SectionCard>
-
-              {/* =================================================
-                  REMARKS
-              ================================================= */}
-
-              {marriage?.remarks && (
-                <SectionCard
-                  title="Remarks"
-                  icon={<LuInfo size={21} />}
-                >
-                  <Box>
-                    <Text
-                      fontSize="11px"
-                      color={NAVY}
-                      fontWeight="500"
-                      lineHeight="1.5"
-                    >
-                      {marriage.remarks}
-                    </Text>
-                  </Box>
-                </SectionCard>
-              )}
-
-              {/* =================================================
-                  RECORD INFORMATION
-              ================================================= */}
-
-              <Box
-                bg="white"
-                border="1px solid"
-                borderColor={BORDER}
-                borderRadius="7px"
-                px="14px"
-                py="9px"
-              >
-                <Grid
-                  templateColumns={{ base: "1fr", md: "1fr 1fr" }}
-                  alignItems="center"
-                  gap="10px"
-                >
-                  <Flex align="center" gap="10px">
-                    <Box color="#175CD3">
-                      <LuInfo size={22} />
-                    </Box>
-                    <Text fontSize="12px" fontWeight="700" color={NAVY}>
-                      Record Information
-                    </Text>
-                  </Flex>
-
-                  <Flex
-                    align="center"
-                    gap="9px"
-                    borderLeft={{ md: "1px solid #DDE4EE" }}
-                    pl={{ md: "24px" }}
-                  >
-                    <Box color={NAVY}>
-                      <LuCalendarDays size={20} />
-                    </Box>
-                    <Box>
-                      <Text fontSize="9px" color={MUTED}>Created on</Text>
-                      <Text fontSize="10px" color={NAVY} fontWeight="500">
-                        {marriage?.created_at ? formatDate(marriage.created_at) : "—"}
-                      </Text>
-                    </Box>
-                  </Flex>
-
-                  <Flex
-                    align="center"
-                    gap="9px"
-                    borderLeft={{ md: "1px solid #DDE4EE" }}
-                    pl={{ md: "24px" }}
-                  >
-                    <Box color={NAVY}>
-                      <LuUser size={20} />
-                    </Box>
-                    <Box>
-                      <Text fontSize="9px" color={MUTED}>Last updated</Text>
-                      <Text fontSize="10px" color={NAVY} fontWeight="500">
-                        {marriage?.updated_at ? formatDate(marriage.updated_at) : "Never"}
-                      </Text>
-                    </Box>
-                  </Flex>
-                </Grid>
-              </Box>
             </VStack>
           </Grid>
+
+          {/* RECORD INFORMATION */}
+          <Box
+            mt="18px"
+            bg="white"
+            border="1px solid"
+            borderColor={BORDER}
+            borderRadius="8px"
+            px="24px"
+            py="18px"
+          >
+            <Grid
+              templateColumns={{ base: "1fr", md: "1fr 1fr 1fr" }}
+              alignItems="center"
+              gap="14px"
+            >
+              <Flex align="center" gap="22px">
+                <Box color={BLUE}>
+                  <LuInfo size={34} />
+                </Box>
+                <Text fontSize="15px" fontWeight="600" color={NAVY}>
+                  Record Information
+                </Text>
+              </Flex>
+
+              <Flex
+                align="center"
+                gap="16px"
+                borderLeft={{ md: `1px solid ${DIVIDER}` }}
+                pl={{ md: "60px" }}
+              >
+                <Box color={NAVY}>
+                  <LuCalendarDays size={26} />
+                </Box>
+                <Text fontSize="14px" color={NAVY}>
+                  Created on {marriage?.created_at ? formatDate(marriage.created_at) : "—"}
+                </Text>
+              </Flex>
+
+              <Flex
+                align="center"
+                gap="16px"
+                borderLeft={{ md: `1px solid ${DIVIDER}` }}
+                pl={{ md: "60px" }}
+              >
+                <Box color={NAVY}>
+                  <LuUser size={26} />
+                </Box>
+                <Text fontSize="14px" color={NAVY}>
+                  {updatedLabel}
+                </Text>
+              </Flex>
+            </Grid>
+          </Box>
         </Box>
       </Box>
 
-      {/* ✅ NEW: PRINT MODAL */}
       <MarriageRegisterPrintModal
         isOpen={isPrintOpen}
         onClose={() => setIsPrintOpen(false)}
