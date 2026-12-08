@@ -1,9 +1,11 @@
-// src/pages/reports/DeathCertificatePage.jsx
+// src/pages/reports/MarriageCertificatePage.jsx
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import { LuFileDown } from "react-icons/lu";
 
 import CertificateShell from "./CertificateShell";
-import { pick, formatDate } from "./reportConfig";
+import { pick } from "./reportConfig";
 import { getMyChurch } from "../../api/registryServices";
 
 // ============================================================
@@ -16,9 +18,6 @@ const LOGO_PATH = "/malankara-logo.png";
 const FONT_IMPORT =
   "@import url('https://fonts.googleapis.com/css2?family=UnifrakturCook:wght@700&family=UnifrakturMaguntia&display=swap');";
 
-// ============================================================
-// COLORS
-// ============================================================
 const GOLD = "#C99A38";
 const MAROON = "#4A1111";
 const TABLE_BORDER = "#BFAEA3";
@@ -27,6 +26,7 @@ const PAPER = "#FFF9EE";
 // ============================================================
 // ORNAMENT TILES (SVG data-URIs for the scroll border)
 // ============================================================
+
 const svgUri = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 const ORN_H = svgUri(
@@ -50,134 +50,520 @@ const ORN_V = svgUri(
 const BLACKLETTER = `"UnifrakturCook","UnifrakturMaguntia","Old English Text MT","Lucida Blackletter",Georgia,serif`;
 
 // ============================================================
-// STYLES (scoped with .dc- prefix so nothing leaks)
+// STYLES (scoped with .mc- prefix so nothing leaks)
 // ============================================================
-const STYLES = `
+
+const CERTIFICATE_STYLES = `
   ${FONT_IMPORT}
 
-  .dc-page{
-    width:210mm;height:297mm;min-height:297mm;position:relative;overflow:hidden;
+  /* 296mm (not 297) avoids a blank 2nd page from rounding overflow */
+  .mc-page{
+    width:210mm;height:296mm;min-height:296mm;position:relative;overflow:hidden;
     margin:0 auto;box-sizing:border-box;color:#1a1a1a;
     background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.7),transparent 60%),${PAPER};
     font-family:Georgia,"Times New Roman",serif;
   }
-  .dc-page *{box-sizing:border-box;}
+  .mc-page *{box-sizing:border-box;}
 
   /* ---------- FRAME ---------- */
-  .dc-orn{position:absolute;z-index:20;pointer-events:none;}
-  .dc-orn-top,.dc-orn-bottom{left:4.5mm;right:4.5mm;height:12px;background-image:${ORN_H};
+  .mc-orn{position:absolute;z-index:20;pointer-events:none;}
+  .mc-orn-top,.mc-orn-bottom{left:4.5mm;right:4.5mm;height:12px;background-image:${ORN_H};
     background-repeat:repeat-x;background-position:center;}
-  .dc-orn-top{top:4.5mm;} .dc-orn-bottom{bottom:4.5mm;}
-  .dc-orn-left,.dc-orn-right{top:4.5mm;bottom:4.5mm;width:12px;background-image:${ORN_V};
+  .mc-orn-top{top:4.5mm;} .mc-orn-bottom{bottom:4.5mm;}
+  .mc-orn-left,.mc-orn-right{top:4.5mm;bottom:4.5mm;width:12px;background-image:${ORN_V};
     background-repeat:repeat-y;background-position:center;}
-  .dc-orn-left{left:4.5mm;} .dc-orn-right{right:4.5mm;}
-  .dc-frame-thin{position:absolute;inset:8.8mm;border:1px solid #D9786A;z-index:19;pointer-events:none;}
-  .dc-frame-thick{position:absolute;inset:10.2mm;border:2.2px solid #B40000;z-index:19;pointer-events:none;}
+  .mc-orn-left{left:4.5mm;} .mc-orn-right{right:4.5mm;}
+
+  /* explicit top/right/bottom/left (html2canvas ignores \`inset\`) */
+  .mc-frame-thin{position:absolute;top:8.8mm;right:8.8mm;bottom:8.8mm;left:8.8mm;
+    border:1px solid #D9786A;z-index:19;pointer-events:none;}
+  .mc-frame-thick{position:absolute;top:10.2mm;right:10.2mm;bottom:10.2mm;left:10.2mm;
+    border:2.2px solid #B40000;z-index:19;pointer-events:none;}
 
   /* ---------- HEADER ---------- */
-  .dc-header{position:relative;z-index:10;margin:0 16mm;padding-top:15mm;
-    display:grid;grid-template-columns:40mm 1fr 13mm;align-items:center;}
-  .dc-logo-wrap{padding-left:9mm;}
-  .dc-logo-img{width:30mm;height:auto;display:block;}
-  .dc-church{text-align:center;}
-  .dc-church-name{color:${MAROON};font-family:${BLACKLETTER};font-size:38px;line-height:1.02;
+  .mc-header{position:relative;z-index:10;margin:0 16mm;padding-top:15mm;
+    display:grid;grid-template-columns:38mm 1fr 26mm;align-items:center;}
+  .mc-logo-wrap{padding-left:13mm;}
+  .mc-logo-img{width:26mm;height:auto;display:block;}
+  .mc-church{text-align:center;}
+  .mc-church-name{color:${MAROON};font-family:${BLACKLETTER};font-size:36px;line-height:1.02;
     font-weight:700;white-space:nowrap;}
 
-  /* ---------- BANNER ---------- */
-  .dc-title-area{position:relative;z-index:10;margin-top:3.5mm;display:flex;justify-content:center;}
-  .dc-banner-outer,.dc-banner-inner{
-    clip-path:polygon(0 50%,2.2% 12%,4% 0,96% 0,97.8% 12%,100% 50%,97.8% 88%,96% 100%,4% 100%,2.2% 88%);
-    display:flex;align-items:center;justify-content:center;}
-  .dc-banner-outer{width:128mm;height:14.5mm;background:${GOLD};}
-  .dc-banner-inner{width:calc(100% - 4px);height:calc(100% - 4px);color:#fff;
-    background:linear-gradient(to bottom,#A80F1F,#7E0A16);}
-  .dc-banner-text{font-family:${BLACKLETTER};font-size:29px;line-height:1;font-weight:700;
-    white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.35);}
+  /* ---------- BANNER (SVG shape instead of clip-path) ---------- */
+  .mc-title-area{position:relative;z-index:10;margin-top:2.5mm;display:flex;justify-content:center;}
+  .mc-banner{position:relative;width:112mm;height:14mm;display:flex;
+    align-items:center;justify-content:center;}
+  .mc-banner-svg{position:absolute;top:0;left:0;width:100%;height:100%;display:block;}
+  .mc-banner-text{position:relative;z-index:1;color:#fff;font-family:${BLACKLETTER};
+    font-size:31px;line-height:1;font-weight:700;white-space:nowrap;
+    text-shadow:0 1px 0 rgba(0,0,0,.35);}
 
   /* ---------- WATERMARK ---------- */
-  .dc-watermark{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:105mm;
+  .mc-watermark{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:105mm;
     opacity:.07;z-index:1;pointer-events:none;}
-  .dc-watermark img{width:100%;display:block;}
+  .mc-watermark img{width:100%;display:block;}
+
+  /* ---------- REG NO (vertical, right) ---------- */
+  .mc-regno-side{position:absolute;right:15mm;top:52mm;z-index:10;
+    writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:6px;
+    white-space:nowrap;font-size:12px;}
 
   /* ---------- CONTENT ---------- */
-  .dc-content{position:relative;z-index:5;margin:5mm 16mm 0;}
+  .mc-content{position:relative;z-index:5;margin:5mm 16mm 0;}
 
-  .dc-top-block{display:flex;align-items:center;}
-  .dc-slno-side{width:19mm;flex-shrink:0;display:flex;align-items:center;justify-content:flex-start;padding-left:2mm;}
-  .dc-regno-side{width:16mm;flex-shrink:0;display:flex;align-items:center;justify-content:center;
-    position:relative;top:-3mm;}
-  .dc-vert{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:6px;
+  .mc-top-block{display:flex;align-items:center;}
+  .mc-slno-side{width:18mm;flex-shrink:0;display:flex;align-items:center;
+    justify-content:flex-start;padding-left:2mm;}
+  .mc-slno-vert{writing-mode:vertical-rl;transform:rotate(180deg);display:flex;gap:6px;
     white-space:nowrap;font-size:12px;}
-  .dc-top-block table{flex:1;width:auto;}
+  .mc-top-block table{flex:1;margin-right:18mm;width:auto;}
 
-  .dc-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;}
-  .dc-table td{border:1px solid ${TABLE_BORDER};padding:4px 8px;vertical-align:middle;height:11mm;
+  .mc-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12.5px;}
+  .mc-table td{border:1px solid ${TABLE_BORDER};padding:4px 8px;vertical-align:middle;height:8.4mm;
     font-weight:400;background:rgba(255,253,248,.35);word-wrap:break-word;}
-  .dc-table td.val{padding-left:15px;}
+  .mc-table td.val{padding-left:9px;}
 
-  .dc-gap{height:4mm;}
-  .dc-table tr.name-row td{height:12.5mm;}
-  .dc-table tr.age-row td{height:13mm;}
-  .dc-table td.age-cell{text-align:center;padding:4px 2px;}
-  .dc-table tr.addr-row td{height:32mm;}
-  .dc-table td.addr-val{white-space:pre-line;line-height:1.5;}
+  .mc-gap{height:4mm;}
 
-  .dc-dob{display:flex;align-items:center;padding-left:26px;}
-  .dc-dob .box{display:inline-block;text-align:center;}
-  .dc-dob .d,.dc-dob .m{width:26px;} .dc-dob .y{width:44px;}
-  .dc-dob .sep{display:inline-block;width:38px;text-align:center;}
-  .dc-table td.sex-cell{padding-left:16px;}
-  .dc-table td.sex-cell .sex-val{margin-left:22px;}
+  .mc-table tr.section-header td{text-align:center;font-weight:700;letter-spacing:.4px;
+    font-size:12.5px;height:8.6mm;}
+  .mc-table td.age-cell{text-align:center;padding:4px 2px;}
+  .mc-table tr.age-row td{height:9.2mm;}
 
-  .dc-second td.val{padding-left:24px;}
-  .dc-second tr.house-row td{height:16mm;}
-  .dc-second td.house-lbl{font-size:13px;line-height:1.3;}
+  .mc-dob{display:flex;align-items:center;padding-left:12px;}
+  .mc-dob .box{display:inline-block;text-align:center;}
+  .mc-dob .d,.mc-dob .m{width:22px;} .mc-dob .y{width:38px;}
+  .mc-dob .sep{display:inline-block;width:24px;text-align:center;}
+
+  .mc-table tr.addr-row td{height:24mm;}
+  .mc-table td.addr-val{white-space:pre-line;line-height:1.45;}
 
   /* ---------- CERTIFY + FOOTER ---------- */
-  .dc-certify{position:relative;z-index:5;text-align:center;margin:5mm 14mm 0;font-size:14px;line-height:1.5;}
+  .mc-certify{position:relative;z-index:5;text-align:center;margin:5mm 14mm 0;
+    font-size:13.5px;line-height:1.5;}
 
-  .dc-footer{position:absolute;z-index:5;left:17mm;right:16.5mm;bottom:34mm;
+  .mc-footer{position:absolute;z-index:5;left:16mm;right:16mm;bottom:34mm;
     display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;}
-  .dc-footer-left{font-size:13.5px;line-height:1.25;}
-  .dc-footer-left .row{display:flex;align-items:baseline;margin-bottom:6px;}
-  .dc-footer-left .k{width:17.5mm;}
-  .dc-footer-left .v{font-size:12px;}
-  .dc-footer-center{text-align:center;font-size:12.5px;padding-bottom:2px;}
-  .dc-footer-right{display:flex;justify-content:flex-end;}
-  .dc-sign{width:58mm;text-align:center;border-top:1px solid #444;padding-top:6px;font-size:12px;}
+  .mc-footer-left{font-size:13px;line-height:1.25;}
+  .mc-footer-left .row{display:flex;align-items:baseline;margin-bottom:5px;}
+  .mc-footer-left .k{width:14mm;}
+  .mc-footer-left .v{font-size:13px;}
+  .mc-footer-center{text-align:center;font-size:12.5px;padding-bottom:2px;}
+  .mc-footer-right{display:flex;justify-content:flex-end;}
+  .mc-sign{width:57mm;text-align:center;border-top:1px solid #444;padding-top:6px;font-size:12.5px;}
 
   @media print{
-    .dc-page{margin:0 !important;width:210mm;height:297mm;box-shadow:none !important;}
+    html,body{margin:0;padding:0;background:white;}
+    .mc-page{margin:0 !important;box-shadow:none !important;}
   }
 `;
 
 // ============================================================
 // HELPERS
 // ============================================================
-const clean = (v) =>
-  v === undefined || v === null || v === "" || v === "-" ? "N/A" : v;
 
-const cap = (v) =>
-  typeof v === "string" && v !== "-" && v !== "N/A"
-    ? v.charAt(0).toUpperCase() + v.slice(1).toLowerCase()
-    : v;
+const isNotEmpty = (v) => {
+  if (v === null || v === undefined) return false;
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (!s || s.toLowerCase() === "null" || s.toLowerCase() === "undefined")
+      return false;
+  }
+  return true;
+};
 
-const getDobTriplet = (value) => {
+const safe = (v, fallback = "N/A") => (isNotEmpty(v) ? v : fallback);
+
+const formatLongDate = (dateString) => {
+  if (!dateString) return "N/A";
+  try {
+    const d = new Date(dateString);
+    if (Number.isNaN(d.getTime())) return dateString;
+    return d.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+    });
+  } catch {
+    return dateString;
+  }
+};
+
+const dobTriplet = (dateString) => {
   const blank = { dd: "--", mm: "--", yyyy: "----" };
-  if (!value || value === "-") return blank;
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return blank;
-  return {
-    dd: String(d.getDate()).padStart(2, "0"),
-    mm: String(d.getMonth() + 1).padStart(2, "0"),
-    yyyy: String(d.getFullYear()),
-  };
+  if (!dateString) return blank;
+  try {
+    const d = new Date(dateString);
+    if (Number.isNaN(d.getTime())) return blank;
+    return {
+      dd: String(d.getDate()).padStart(2, "0"),
+      mm: String(d.getMonth() + 1).padStart(2, "0"),
+      yyyy: String(d.getFullYear()),
+    };
+  } catch {
+    return blank;
+  }
+};
+
+const ageBetween = (dob, refDate) => {
+  if (!dob || !refDate) return "N/A";
+  try {
+    const b = new Date(dob);
+    const r = new Date(refDate);
+    if (Number.isNaN(b.getTime()) || Number.isNaN(r.getTime())) return "N/A";
+    let age = r.getFullYear() - b.getFullYear();
+    const m = r.getMonth() - b.getMonth();
+    if (m < 0 || (m === 0 && r.getDate() < b.getDate())) age--;
+    return age >= 0 ? age : "N/A";
+  } catch {
+    return "N/A";
+  }
+};
+
+// ============================================================
+// CERTIFICATE BODY
+// ============================================================
+
+const CertificateBody = ({ r, printRef, churchData, inModal = false }) => {
+  // unique gradient id per copy (page + modal + print copies all exist in the DOM)
+  const gradId = "mcGrad" + useId().replace(/:/g, "");
+
+  // ---------------- DATA ----------------
+
+  const groomName = safe(
+    pick(r, ["groom_name", "groom_member_name", "groom"], null)
+  );
+  const brideName = safe(
+    pick(r, ["bride_name", "bride_member_name", "bride"], null)
+  );
+
+  const groomFather = safe(pick(r, ["groom_father", "groom_father_name"], null));
+  const groomMother = safe(pick(r, ["groom_mother", "groom_mother_name"], null));
+  const brideFather = safe(pick(r, ["bride_father", "bride_father_name"], null));
+  const brideMother = safe(pick(r, ["bride_mother", "bride_mother_name"], null));
+
+  const groomDob = pick(r, ["groom_dob", "groom_date_of_birth"], null);
+  const brideDob = pick(r, ["bride_dob", "bride_date_of_birth"], null);
+
+  const groomHouse = safe(
+    pick(r, ["groom_house_name", "groom_family_name"], null)
+  );
+  const brideHouse = safe(
+    pick(r, ["bride_house_name", "bride_family_name"], null)
+  );
+
+  const groomAddress = safe(pick(r, ["groom_address"], null));
+  const brideAddress = safe(pick(r, ["bride_address"], null));
+
+  const groomEmail = safe(pick(r, ["groom_email"], null));
+  const brideEmail = safe(pick(r, ["bride_email"], null));
+
+  const groomPhone = safe(pick(r, ["groom_phone", "groom_mobile"], null));
+  const bridePhone = safe(pick(r, ["bride_phone", "bride_mobile"], null));
+
+  const marriageDate = pick(
+    r,
+    ["date", "marriage_date", "date_of_marriage", "married_on"],
+    null
+  );
+
+  const registerNumber = safe(pick(r, ["register_number", "reg_no"], null));
+  const slNo = safe(pick(r, ["id", "sl_no", "serial_number"], null));
+
+  const chiefCelebrant = safe(
+    pick(
+      r,
+      ["minister_of_marriage", "priest_name", "vicar_name", "chief_celebrant"],
+      null
+    )
+  );
+
+  const placeOfMarriage = safe(
+    pick(r, ["place_of_marriage", "place", "church_name"], null)
+  );
+
+  const churchName = safe(
+    pick(r, ["church_name", "parish_name", "parish"], null) || churchData.name
+  );
+
+  const churchCity = safe(
+    pick(r, ["church_city", "city", "place"], null) || churchData.city
+  );
+
+  const dioceseName = safe(
+    pick(r, ["diocese_name", "diocese"], null) || churchData.diocese
+  );
+
+  // Certificate issue date = today
+  const issueDate = formatLongDate(new Date().toISOString());
+
+  // Absolute URL so the crest loads in the print window / PDF capture too
+  const logoUrl =
+    typeof window !== "undefined"
+      ? new URL(LOGO_PATH, window.location.origin).href
+      : LOGO_PATH;
+
+  const groomDobT = dobTriplet(groomDob);
+  const brideDobT = dobTriplet(brideDob);
+  const groomAge = ageBetween(groomDob, marriageDate);
+  const brideAge = ageBetween(brideDob, marriageDate);
+
+  const dobCells = (age, t) => (
+    <>
+      <td className="age-cell">{age}</td>
+      <td>
+        <div className="mc-dob">
+          <span className="box d">{t.dd}</span>
+          <span className="sep">:</span>
+          <span className="box m">{t.mm}</span>
+          <span className="sep">:</span>
+          <span className="box y">{t.yyyy}</span>
+        </div>
+      </td>
+    </>
+  );
+
+  // ---------------- RENDER ----------------
+
+  return (
+    <Box
+      id="marriage-report-certificate"
+      bg="#FFFFFF"
+      boxShadow={inModal ? "none" : "0 3px 15px rgba(0,0,0,0.15)"}
+      mx="auto"
+      my={inModal ? 0 : 4}
+      w="210mm"
+      maxW="100%"
+      overflowX="auto"
+    >
+      {/* ref is on .mc-page itself so print / PDF capture only the sheet */}
+      <div className="mc-page" ref={printRef}>
+        {/* ORNAMENTAL FRAME */}
+        <div className="mc-orn mc-orn-top" />
+        <div className="mc-orn mc-orn-bottom" />
+        <div className="mc-orn mc-orn-left" />
+        <div className="mc-orn mc-orn-right" />
+        <div className="mc-frame-thin" />
+        <div className="mc-frame-thick" />
+
+        {/* WATERMARK */}
+        <div className="mc-watermark">
+          <img
+            src={logoUrl}
+            alt=""
+            crossOrigin="anonymous"
+            onError={(e) => {
+              e.currentTarget.style.display = "none";
+            }}
+          />
+        </div>
+
+        {/* HEADER */}
+        <div className="mc-header">
+          <div className="mc-logo-wrap">
+            <img
+              className="mc-logo-img"
+              src={logoUrl}
+              alt="Church crest"
+              crossOrigin="anonymous"
+              onError={(e) => {
+                e.currentTarget.style.visibility = "hidden";
+              }}
+            />
+          </div>
+          <div className="mc-church">
+            <div className="mc-church-name">Malankara Orthodox</div>
+            <div className="mc-church-name">Syrian Church</div>
+          </div>
+          <div />
+        </div>
+
+        {/* TITLE */}
+        <div className="mc-title-area">
+          <div className="mc-banner">
+            <svg
+              className="mc-banner-svg"
+              viewBox="0 0 1000 100"
+              preserveAspectRatio="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#A80F1F" />
+                  <stop offset="100%" stopColor="#7E0A16" />
+                </linearGradient>
+              </defs>
+              <polygon
+                points="2,50 24,12 44,2 956,2 976,12 998,50 976,88 956,98 44,98 24,88"
+                fill={`url(#${gradId})`}
+                stroke={GOLD}
+                strokeWidth="4"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <span className="mc-banner-text">Marriage Certificate</span>
+          </div>
+        </div>
+
+        {/* REG NO (vertical, right) */}
+        <div className="mc-regno-side">
+          <span>Reg. No.</span>
+          <span>{registerNumber}</span>
+        </div>
+
+        {/* CONTENT */}
+        <div className="mc-content">
+          {/* Sl. No. + Diocese / Parish */}
+          <div className="mc-top-block">
+            <div className="mc-slno-side">
+              <div className="mc-slno-vert">
+                <span>Sl. No.</span>
+                <span>{slNo}</span>
+              </div>
+            </div>
+
+            <table className="mc-table">
+              <colgroup>
+                <col style={{ width: "17.6%" }} />
+                <col style={{ width: "82.4%" }} />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td>Diocese</td>
+                  <td className="val">{dioceseName}</td>
+                </tr>
+                <tr>
+                  <td>Parish</td>
+                  <td className="val">{churchName}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mc-gap" />
+
+          {/* MAIN DETAILS */}
+          <table className="mc-table">
+            <colgroup>
+              <col style={{ width: "20.6%" }} />
+              <col style={{ width: "6.8%" }} />
+              <col style={{ width: "31.7%" }} />
+              <col style={{ width: "6.6%" }} />
+              <col style={{ width: "34.3%" }} />
+            </colgroup>
+            <tbody>
+              <tr className="section-header">
+                <td />
+                <td colSpan={2}>BRIDEGROOM</td>
+                <td colSpan={2}>BRIDE</td>
+              </tr>
+
+              <tr>
+                <td>Name</td>
+                <td className="val" colSpan={2}>{groomName}</td>
+                <td className="val" colSpan={2}>{brideName}</td>
+              </tr>
+
+              <tr className="age-row">
+                <td>Age, Date of Birth</td>
+                {dobCells(groomAge, groomDobT)}
+                {dobCells(brideAge, brideDobT)}
+              </tr>
+
+              <tr>
+                <td>Parish</td>
+                <td className="val" colSpan={2}>{groomHouse}</td>
+                <td className="val" colSpan={2}>{brideHouse}</td>
+              </tr>
+
+              <tr>
+                <td>Name of Father</td>
+                <td className="val" colSpan={2}>{groomFather}</td>
+                <td className="val" colSpan={2}>{brideFather}</td>
+              </tr>
+
+              <tr>
+                <td>Name of Mother</td>
+                <td className="val" colSpan={2}>{groomMother}</td>
+                <td className="val" colSpan={2}>{brideMother}</td>
+              </tr>
+
+              <tr className="addr-row">
+                <td>Address</td>
+                <td className="val addr-val" colSpan={2}>{groomAddress}</td>
+                <td className="val addr-val" colSpan={2}>{brideAddress}</td>
+              </tr>
+
+              <tr>
+                <td>E-mail</td>
+                <td className="val" colSpan={2}>{groomEmail}</td>
+                <td className="val" colSpan={2}>{brideEmail}</td>
+              </tr>
+
+              <tr>
+                <td>Phone</td>
+                <td className="val" colSpan={2}>{groomPhone}</td>
+                <td className="val" colSpan={2}>{bridePhone}</td>
+              </tr>
+
+              <tr>
+                <td>Date of Marriage</td>
+                <td className="val" colSpan={4}>{formatLongDate(marriageDate)}</td>
+              </tr>
+
+              <tr>
+                <td>Place of Marriage</td>
+                <td className="val" colSpan={4}>{placeOfMarriage}</td>
+              </tr>
+
+              <tr>
+                <td>Chief Celebrant</td>
+                <td className="val" colSpan={4}>{chiefCelebrant}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* CERTIFICATION */}
+        <div className="mc-certify">
+          I do hereby certify that the above is a true and faithful extract of
+          <br />
+          English Translation from the Register of Marriages maintained at this Parish.
+        </div>
+
+        {/* FOOTER */}
+        <div className="mc-footer">
+          <div className="mc-footer-left">
+            <div className="row">
+              <span className="k">Place :</span>
+              <span className="v">{churchCity}</span>
+            </div>
+            <div className="row">
+              <span className="k">Date :</span>
+              <span className="v">{issueDate}</span>
+            </div>
+          </div>
+
+          <div className="mc-footer-center">SEAL</div>
+
+          <div className="mc-footer-right">
+            <div className="mc-sign">Name and Signature of Vicar</div>
+          </div>
+        </div>
+      </div>
+    </Box>
+  );
 };
 
 // ============================================================
 // PAGE
 // ============================================================
-const DeathCertificatePage = () => {
+
+const STYLE_ID = "marriage-report-cert-styles";
+
+const MarriageCertificatePage = () => {
+  const [printRef, setPrintRef] = useState(null);
+
   const [churchData, setChurchData] = useState({
     name: "",
     city: "",
@@ -202,246 +588,92 @@ const DeathCertificatePage = () => {
     fetchChurchInfo();
   }, []);
 
-  // Absolute URL so the crest also loads in the print window / PDF capture
-  const logoUrl =
-    typeof window !== "undefined"
-      ? new URL(LOGO_PATH, window.location.origin).href
-      : LOGO_PATH;
+  // Inject the A4 certificate CSS (always refresh so edits apply on reload)
+  useEffect(() => {
+    let tag = document.getElementById(STYLE_ID);
+    if (!tag) {
+      tag = document.createElement("style");
+      tag.id = STYLE_ID;
+      document.head.appendChild(tag);
+    }
+    tag.innerHTML = CERTIFICATE_STYLES;
+  }, []);
+
+  const handleDownloadPDF = async () => {
+    if (!printRef) return;
+
+    try {
+      const html2pdf = (await import("html2pdf.js")).default;
+      if (document.fonts?.ready) await document.fonts.ready;
+
+      await html2pdf()
+        .set({
+          margin: 0,
+          filename: `Marriage-Certificate-Report.pdf`,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+            imageTimeout: 5000,
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 794, // 210mm at 96dpi
+          },
+          jsPDF: {
+            orientation: "p",
+            unit: "mm",
+            format: "a4",
+            compress: true,
+          },
+          pagebreak: { mode: ["css"] },
+        })
+        .from(printRef)
+        .save();
+    } catch (error) {
+      console.error("PDF generation error:", error);
+      alert("Failed to generate PDF. Please try again.");
+    }
+  };
 
   return (
-    <CertificateShell type="death">
-      {(r) => {
-        const name = clean(pick(r, ["name", "member_name", "deceased_name"]));
+    <CertificateShell type="marriage">
+      {(r, { inModal } = {}) => (
+        <Box>
+          {/* Download PDF only on the page, not inside the print modal */}
+          {!inModal && (
+            <Flex justify="flex-end" align="center" gap={2} mb={3}>
+              <Button
+                h="36px"
+                px={5}
+                variant="outline"
+                borderColor="#E32626"
+                color="#E32626"
+                bg="#FFFFFF"
+                fontSize="12px"
+                fontWeight="600"
+                borderRadius="6px"
+                onClick={handleDownloadPDF}
+                _hover={{ bg: "#FFF5F5" }}
+              >
+                <LuFileDown size={15} />
+                <Text ml="6px">Download PDF</Text>
+              </Button>
+            </Flex>
+          )}
 
-        const diocese = clean(pick(r, ["diocese_name"]) || churchData.diocese);
-        const church = clean(pick(r, ["church_name"]) || churchData.name);
-        const churchCity = pick(r, ["place", "church_city"]) || churchData.city;
-
-        const slNo = clean(pick(r, ["sl_no", "id"]));
-        const regNo = clean(
-          pick(r, ["register_number", "reg_no", "registration_number"])
-        );
-
-        const age = clean(pick(r, ["age_at_death", "age"]));
-        const dob = pick(r, ["date_of_birth", "dob"], null);
-        const dobT = getDobTriplet(dob);
-        const gender = clean(cap(pick(r, ["gender"])));
-        const address = clean(pick(r, ["address", "member_address"]));
-        const houseNo = clean(
-          pick(r, ["house_no", "house_number", "house_name", "member_id"])
-        );
-
-        const diedRaw = pick(r, ["died_on", "date_of_death", "death_date"], null);
-        const funeralRaw = pick(
-          r,
-          ["funeral_on", "burial_date", "buried_on"],
-          null
-        );
-        const celebrant = clean(
-          pick(r, ["priest_name", "vicar_name", "minister_name"])
-        );
-
-        return (
-          <Box_ScrollWrap>
-            <style>{STYLES}</style>
-
-            <div className="cert-box dc-page">
-              {/* ORNAMENTAL FRAME */}
-              <div className="dc-orn dc-orn-top" />
-              <div className="dc-orn dc-orn-bottom" />
-              <div className="dc-orn dc-orn-left" />
-              <div className="dc-orn dc-orn-right" />
-              <div className="dc-frame-thin" />
-              <div className="dc-frame-thick" />
-
-              {/* WATERMARK */}
-              <div className="dc-watermark">
-                <img
-                  src={logoUrl}
-                  alt=""
-                  crossOrigin="anonymous"
-                  onError={(e) => {
-                    e.currentTarget.style.display = "none";
-                  }}
-                />
-              </div>
-
-              {/* HEADER */}
-              <div className="dc-header">
-                <div className="dc-logo-wrap">
-                  <img
-                    className="dc-logo-img"
-                    src={logoUrl}
-                    alt="Church crest"
-                    crossOrigin="anonymous"
-                    onError={(e) => {
-                      e.currentTarget.style.visibility = "hidden";
-                    }}
-                  />
-                </div>
-                <div className="dc-church">
-                  <div className="dc-church-name">Malankara Orthodox</div>
-                  <div className="dc-church-name">Syrian Church</div>
-                </div>
-                <div />
-              </div>
-
-              {/* TITLE */}
-              <div className="dc-title-area">
-                <div className="dc-banner-outer">
-                  <div className="dc-banner-inner">
-                    <span className="dc-banner-text">Death/Funeral Certificate</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* CONTENT */}
-              <div className="dc-content">
-                {/* Sl. No. | Diocese / Parish | Reg. No. */}
-                <div className="dc-top-block">
-                  <div className="dc-slno-side">
-                    <div className="dc-vert">
-                      <span>Sl. No.</span>
-                      <span>{slNo}</span>
-                    </div>
-                  </div>
-
-                  <table className="dc-table">
-                    <colgroup>
-                      <col style={{ width: "19%" }} />
-                      <col style={{ width: "81%" }} />
-                    </colgroup>
-                    <tbody>
-                      <tr>
-                        <td>Diocese</td>
-                        <td className="val">{diocese}</td>
-                      </tr>
-                      <tr>
-                        <td>Parish</td>
-                        <td className="val">{church}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  <div className="dc-regno-side">
-                    <div className="dc-vert">
-                      <span>Reg. No.</span>
-                      <span>{regNo}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="dc-gap" />
-
-                {/* MAIN DETAILS */}
-                <table className="dc-table">
-                  <colgroup>
-                    <col style={{ width: "26.4%" }} />
-                    <col style={{ width: "10.9%" }} />
-                    <col style={{ width: "41.3%" }} />
-                    <col style={{ width: "21.4%" }} />
-                  </colgroup>
-                  <tbody>
-                    <tr className="name-row">
-                      <td>Name</td>
-                      <td className="val" colSpan={3}>{name}</td>
-                    </tr>
-
-                    <tr className="age-row">
-                      <td>Age, Date of Birth</td>
-                      <td className="age-cell">{age}</td>
-                      <td>
-                        <div className="dc-dob">
-                          <span className="box d">{dobT.dd}</span>
-                          <span className="sep">:</span>
-                          <span className="box m">{dobT.mm}</span>
-                          <span className="sep">:</span>
-                          <span className="box y">{dobT.yyyy}</span>
-                        </div>
-                      </td>
-                      <td className="sex-cell">
-                        Sex :<span className="sex-val">{gender}</span>
-                      </td>
-                    </tr>
-
-                    <tr className="addr-row">
-                      <td>Address</td>
-                      <td className="val addr-val" colSpan={3}>{address}</td>
-                    </tr>
-                  </tbody>
-                </table>
-
-                <table className="dc-table dc-second">
-                  <colgroup>
-                    <col style={{ width: "28.4%" }} />
-                    <col style={{ width: "71.6%" }} />
-                  </colgroup>
-                  <tbody>
-                    <tr className="house-row">
-                      <td className="house-lbl">House No. in the Church Register</td>
-                      <td className="val">{houseNo}</td>
-                    </tr>
-                    <tr>
-                      <td>Date of Death</td>
-                      <td className="val">{diedRaw ? formatDate(diedRaw) : "N/A"}</td>
-                    </tr>
-                    <tr>
-                      <td>Date of Funeral</td>
-                      <td className="val">
-                        {funeralRaw ? formatDate(funeralRaw) : "N/A"}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td>Chief Celebrant</td>
-                      <td className="val">
-                        {celebrant === "N/A" ? celebrant : `Rev. Fr. ${celebrant}`}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-
-              {/* CERTIFICATION */}
-              <div className="dc-certify">
-                I do hereby certify that the above is a true copy of an entry in the
-                <br />
-                Funeral Register maintained at this Parish.
-              </div>
-
-              {/* FOOTER */}
-              <div className="dc-footer">
-                <div className="dc-footer-left">
-                  <div className="row">
-                    <span className="k">Place :</span>
-                    <span className="v">{clean(churchCity)}</span>
-                  </div>
-                  <div className="row">
-                    <span className="k">Date :</span>
-                    <span className="v">
-                      {funeralRaw || diedRaw
-                        ? formatDate(funeralRaw || diedRaw)
-                        : "N/A"}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="dc-footer-center">SEAL</div>
-
-                <div className="dc-footer-right">
-                  <div className="dc-sign">Name and Signature of Vicar</div>
-                </div>
-              </div>
-            </div>
-          </Box_ScrollWrap>
-        );
-      }}
+          {/* CERTIFICATE */}
+          <CertificateBody
+            r={r}
+            printRef={inModal ? undefined : setPrintRef}
+            churchData={churchData}
+            inModal={!!inModal}
+          />
+        </Box>
+      )}
     </CertificateShell>
   );
 };
 
-// Lets the fixed-size A4 page scroll sideways on small screens
-const Box_ScrollWrap = ({ children }) => (
-  <div style={{ overflowX: "auto", paddingBottom: 8 }}>{children}</div>
-);
-
-export default DeathCertificatePage;
+export default MarriageCertificatePage;

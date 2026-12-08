@@ -4809,6 +4809,7 @@ class LegacyDeathDetailAPIView(RetrieveUpdateDestroyAPIView):
 # RECEIPTS
 # ============================================================
 
+
 class ReceiptListCreateAPIView(generics.ListCreateAPIView):
     permission_classes = [IsAuthenticated, IsChurchUser]
     serializer_class = ReceiptMasterSerializer
@@ -4826,7 +4827,8 @@ class ReceiptListCreateAPIView(generics.ListCreateAPIView):
         if search:
             qs = qs.filter(
                 Q(receipt_number__icontains=search) |
-                Q(member__name__icontains=search)
+                Q(member__name__icontains=search) |
+                Q(non_member_name__icontains=search)
             )
 
         date_from = self.request.query_params.get("from")
@@ -4856,9 +4858,13 @@ class ReceiptListCreateAPIView(generics.ListCreateAPIView):
 
     def list(self, request, *args, **kwargs):
         queryset = self.get_queryset()
+
         serializer = ReceiptMasterListSerializer(
-            queryset, many=True, context={"request": request}
+            queryset,
+            many=True,
+            context={"request": request}
         )
+
         return Response({
             "count": queryset.count(),
             "results": serializer.data,
@@ -4912,6 +4918,7 @@ class ReceiptCancelAPIView(APIView):
             receipt.cancel_reason = serializer.validated_data["cancel_reason"]
             receipt.cancel_remarks = serializer.validated_data["cancel_remarks"]
             receipt.cancelled_at = timezone.now()
+
             receipt.save(update_fields=[
                 "is_cancelled",
                 "cancel_reason",
@@ -4930,6 +4937,7 @@ class ReceiptCancelAPIView(APIView):
             },
             status=status.HTTP_200_OK
         )
+
 
 
 # ============================================================

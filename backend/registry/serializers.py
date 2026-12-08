@@ -5922,10 +5922,9 @@ class ReceiptLineSerializer(serializers.ModelSerializer):
         return f"{obj.subscription.grade.name} — {obj.subscription.term}"
 
     
+
 class ReceiptMasterListSerializer(serializers.ModelSerializer):
-    member_name = serializers.CharField(
-        source="member.name", read_only=True
-    )
+    member_name = serializers.SerializerMethodField()
     payment_details = serializers.SerializerMethodField()
     particulars = serializers.SerializerMethodField()
 
@@ -5937,6 +5936,7 @@ class ReceiptMasterListSerializer(serializers.ModelSerializer):
             "receipt_date",
             "member",
             "member_name",
+            "non_member_name",
             "ref_no",
             "payment_details",
             "particulars",
@@ -5945,32 +5945,43 @@ class ReceiptMasterListSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    def get_member_name(self, obj):
+        if obj.member_id:
+            return obj.member.name
+        return obj.non_member_name or "Non-Member"
+
     def get_payment_details(self, obj):
         if obj.payment_type == "BANK":
             parts = ["Bank"]
             if obj.transaction_type:
                 parts.append(obj.get_transaction_type_display())
+
             label = " · ".join(parts)
+
             if obj.bank_account:
                 display = (
                     getattr(obj.bank_account, "display_name", None)
                     or obj.bank_account.bank_name
                 )
                 label += f"; {display}"
+
             return label
+
         return "Cash"
 
     def get_particulars(self, obj):
-        names = [line.ledger.ledger_name for line in obj.lines.all()]
+        names = [
+            line.ledger.ledger_name
+            for line in obj.lines.all()
+        ]
         return " + ".join(names) if names else "—"
+
 
 
 class ReceiptMasterSerializer(serializers.ModelSerializer):
     lines = ReceiptLineSerializer(many=True)
 
-    member_name = serializers.CharField(
-        source="member.name", read_only=True
-    )
+    member_name = serializers.SerializerMethodField()
     bank_account_display = serializers.SerializerMethodField()
     payment_details = serializers.SerializerMethodField()
 
@@ -5983,6 +5994,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             "ref_no",
             "member",
             "member_name",
+            "non_member_name",
             "payment_type",
             "transaction_type",
             "bank_account",
@@ -5998,6 +6010,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+
         read_only_fields = (
             "receipt_number",
             "grand_total",
@@ -6012,23 +6025,34 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             "payment_details",
         )
 
+    def get_member_name(self, obj):
+        if obj.member_id:
+            return obj.member.name
+
+        return obj.non_member_name or "Non-Member"
+
     def get_payment_details(self, obj):
         if obj.payment_type == "BANK":
             label = "Bank"
+
             if obj.transaction_type:
                 label += f" · {obj.get_transaction_type_display()}"
+
             if obj.bank_account:
                 display = (
                     getattr(obj.bank_account, "display_name", None)
                     or obj.bank_account.bank_name
                 )
                 label += f"; {display}"
+
             return label
+
         return "Cash"
 
     def get_bank_account_display(self, obj):
         if not obj.bank_account:
             return None
+
         return (
             getattr(obj.bank_account, "display_name", None)
             or f"{obj.bank_account.bank_name} {obj.bank_account.masked_account_number or ''}".strip()
@@ -6051,27 +6075,80 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             "payment_type",
             getattr(self.instance, "payment_type", "BANK"),
         )
+
         transaction_type = data.get(
             "transaction_type",
             getattr(self.instance, "transaction_type", None),
         )
+
         bank_account = data.get(
             "bank_account",
             getattr(self.instance, "bank_account", None),
         )
 
         # ------------------------------------------------------
-        # MEMBER must belong to this church
+        # RECEIPT PARTY: MEMBER OR NON-MEMBER
         # ------------------------------------------------------
-        member = data.get("member") or getattr(self.instance, "member", None)
-        if church and member and member.church_id != church.id:
-            raise serializers.ValidationError({
-                "member": "Member does not belong to this church."
-            })
+
+        member_was_provided = "member" in data
+        name_was_provided = "non_member_name" in data
+
+        if self.instance:
+            member = (
+                data["member"]
+                if member_was_provided
+                else self.instance.member
+            )
+
+            non_member_name = (
+                data["non_member_name"]
+                if name_was_provided
+                else self.instance.non_member_name
+            )
+        else:
+            member = data.get("member")
+            non_member_name = data.get("non_member_name", "")
+
+        non_member_name = (non_member_name or "").strip()
+
+        if member is not None:
+
+            if church and member.church_id != church.id:
+                raise serializers.ValidationError({
+                    "member": "Member does not belong to this church."
+                })
+
+            # A non-member name must not be submitted together
+            # with a selected member.
+            if name_was_provided and non_member_name:
+                raise serializers.ValidationError({
+                    "non_member_name": (
+                        "Select either a member or a non-member, not both."
+                    )
+                })
+
+            # Switching to a member clears the previous
+            # non-member name.
+            data["non_member_name"] = ""
+
+        else:
+            # Non-member receipts require a name.
+            if not non_member_name:
+                raise serializers.ValidationError({
+                    "non_member_name": (
+                        "Enter a name for the non-member receipt."
+                    )
+                })
+
+            # Ensure member=NULL is saved when creating or
+            # switching to a non-member receipt.
+            data["member"] = None
+            data["non_member_name"] = non_member_name
 
         # ------------------------------------------------------
         # CASH — force bank_account to None
         # ------------------------------------------------------
+
         if payment_type == "CASH":
             data["bank_account"] = None
             data["transaction_type"] = None
@@ -6080,6 +6157,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
         # BANK — bank_account is required (with auto-fill for
         # the single-account case)
         # ------------------------------------------------------
+
         elif payment_type == "BANK":
             if not transaction_type:
                 raise serializers.ValidationError({
@@ -6103,8 +6181,10 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
                             "Add a bank account first."
                         )
                     })
+
                 if active_banks.count() == 1:
                     data["bank_account"] = active_banks.first()
+
                 else:
                     raise serializers.ValidationError({
                         "bank_account": (
@@ -6112,12 +6192,14 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
                             "received this payment."
                         )
                     })
+
             else:
                 if bank_account.church_id != church.id:
                     raise serializers.ValidationError({
                         "bank_account":
                             "Bank account does not belong to this church."
                     })
+
                 if not bank_account.is_active:
                     raise serializers.ValidationError({
                         "bank_account":
@@ -6127,6 +6209,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
         # ------------------------------------------------------
         # Lines (required on create; optional on PATCH)
         # ------------------------------------------------------
+
         if self.instance and "lines" not in data:
             return data
 
@@ -6138,6 +6221,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             })
 
         total = 0
+
         for idx, line in enumerate(lines):
             amount = line.get("amount")
             ledger = line.get("ledger")
@@ -6187,6 +6271,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             total += amount
 
         data["_computed_total"] = total
+
         return data
 
     # ==========================================================
@@ -6199,6 +6284,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
         validated_data.pop("_computed_total", None)
 
         church = self.context.get("church")
+
         if church:
             validated_data["church"] = church
 
@@ -6223,6 +6309,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
             .aggregate(s=Sum("amount"))["s"]
             or 0
         )
+
         receipt.grand_total = total
         receipt.save(update_fields=["grand_total"])
 
@@ -6255,10 +6342,12 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
 
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+
         instance.save()
 
         if lines_data is not None:
             instance.lines.all().delete()
+
             for idx, line in enumerate(lines_data):
                 ReceiptLine.objects.create(
                     receipt=instance,
@@ -6274,6 +6363,7 @@ class ReceiptMasterSerializer(serializers.ModelSerializer):
                 .aggregate(s=Sum("amount"))["s"]
                 or 0
             )
+
             instance.grand_total = total
             instance.save(update_fields=["grand_total"])
 

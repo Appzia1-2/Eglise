@@ -1,4 +1,3 @@
-// src/admin/pages/ReceiptCreatePage.jsx
 
 import React, { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
@@ -306,6 +305,7 @@ const ReceiptCreatePage = () => {
     receipt_date: today(),
     ref_no: "",
     member: "",
+    non_member_name: "",
     payment_type: "BANK",
     transaction_type: "BANK_TRANSFER",
     bank_account: null,
@@ -458,7 +458,19 @@ const ReceiptCreatePage = () => {
 
     if (!form.member) {
       toaster.create({
-        title: "Member is required",
+        title: "Select a member or Other / Non-Member",
+        type: "error",
+      });
+      return;
+    }
+
+    if (
+      form.member === "OTHER" &&
+      !form.non_member_name.trim()
+    ) {
+      toaster.create({
+        title: "Non-member name is required",
+        description: "Enter the name of the receipt party.",
         type: "error",
       });
       return;
@@ -518,18 +530,30 @@ const ReceiptCreatePage = () => {
       return;
     }
 
+    const isNonMember = form.member === "OTHER";
+
     const payload = {
       receipt_date: form.receipt_date,
       ref_no: form.ref_no.trim() || null,
-      member: Number(form.member),
+
+      member: isNonMember ? null : Number(form.member),
+
+      non_member_name: isNonMember
+        ? form.non_member_name.trim()
+        : "",
+
       payment_type: form.payment_type,
+
       transaction_type:
         form.payment_type === "BANK" ? form.transaction_type : null,
+
       bank_account:
         form.payment_type === "BANK" && form.bank_account
           ? Number(form.bank_account)
           : null,
+
       narration: form.narration.trim(),
+
       lines: form.lines.map((line, index) => ({
         ledger: Number(line.ledger),
         amount: Number(line.amount).toFixed(2),
@@ -718,7 +742,7 @@ const ReceiptCreatePage = () => {
               </Box>
             </Flex>
 
-            {/* ROW 2: Reference + Member */}
+            {/* ROW 2: Reference + Member / Non-Member */}
 
             <Flex
               gap={4}
@@ -743,16 +767,26 @@ const ReceiptCreatePage = () => {
 
               <Box flex="1">
                 <Text fontSize="12px" fontWeight="600" color={DARK} mb={1}>
-                  Member Name <RequiredMark />
+                  {form.member === "OTHER" ? "Receipt Party" : "Member Name"}
+                  <RequiredMark />
                 </Text>
 
                 <Box position="relative">
                   <select
                     value={form.member}
                     required
-                    onChange={(event) =>
-                      updateForm("member", event.target.value)
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+
+                      setForm((current) => ({
+                        ...current,
+                        member: value,
+                        non_member_name:
+                          value === "OTHER"
+                            ? current.non_member_name
+                            : "",
+                      }));
+                    }}
                     style={{
                       width: "100%",
                       height: "40px",
@@ -767,11 +801,14 @@ const ReceiptCreatePage = () => {
                     }}
                   >
                     <option value="">Select member</option>
+
                     {members.map((member) => (
                       <option key={member.id} value={member.id}>
                         {member.name}
                       </option>
                     ))}
+
+                    <option value="OTHER">Other / Non-Member</option>
                   </select>
 
                   <Icon
@@ -785,6 +822,33 @@ const ReceiptCreatePage = () => {
                     pointerEvents="none"
                   />
                 </Box>
+
+                {form.member === "OTHER" && (
+                  <Box mt={2}>
+                    <Text
+                      fontSize="12px"
+                      fontWeight="600"
+                      color={DARK}
+                      mb={1}
+                    >
+                      Non-Member Name <RequiredMark />
+                    </Text>
+
+                    <Input
+                      value={form.non_member_name}
+                      onChange={(event) =>
+                        updateForm("non_member_name", event.target.value)
+                      }
+                      placeholder="Enter the receipt party name"
+                      required
+                      maxLength={255}
+                      h="40px"
+                      borderColor={BORDER}
+                      borderRadius="6px"
+                      fontSize="13px"
+                    />
+                  </Box>
+                )}
               </Box>
             </Flex>
 

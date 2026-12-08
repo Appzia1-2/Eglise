@@ -3102,6 +3102,14 @@ class ReceiptMaster(FinancialYearLockMixin, models.Model):
         "Member",
         on_delete=models.PROTECT,
         related_name="receipts",
+        null=True,
+        blank=True,
+    )
+
+    non_member_name = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
     )
 
     payment_type = models.CharField(
@@ -3156,9 +3164,15 @@ class ReceiptMaster(FinancialYearLockMixin, models.Model):
         unique_together = [("church", "receipt_number")]
 
     def __str__(self):
+        party_name = (
+            self.member.name
+            if self.member_id
+            else self.non_member_name or "Non-Member"
+        )
+
         return (
             f"{self.receipt_number} - "
-            f"{self.member.name if self.member else ''} "
+            f"{party_name} "
             f"({self.grand_total})"
         )
 

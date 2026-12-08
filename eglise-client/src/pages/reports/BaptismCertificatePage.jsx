@@ -1,10 +1,11 @@
 // src/pages/reports/BaptismCertificatePage.jsx
 
-import React, { useEffect, useState } from "react";
-import { Box, Button, Flex, HStack, Text } from "@chakra-ui/react";
-import { LuFileDown, LuPrinter } from "react-icons/lu";
+import React, { useEffect, useId, useState } from "react";
+import { Box, Button, Flex, Text } from "@chakra-ui/react";
+import { LuFileDown } from "react-icons/lu";
 
 import CertificateShell from "./CertificateShell";
+import BaptismRegisterPrintModal from "../BaptismRegisterPrintModal";
 import { pick } from "./reportConfig";
 import { getMyChurch } from "../../api/registryServices";
 
@@ -56,8 +57,9 @@ const BLACKLETTER = `"UnifrakturCook","UnifrakturMaguntia","Old English Text MT"
 const CERTIFICATE_STYLES = `
   ${FONT_IMPORT}
 
+  /* 296mm (not 297) avoids a blank 2nd page from rounding overflow */
   .bc-page{
-    width:210mm;height:297mm;min-height:297mm;position:relative;overflow:hidden;
+    width:210mm;height:296mm;min-height:296mm;position:relative;overflow:hidden;
     margin:0 auto;box-sizing:border-box;color:#1a1a1a;
     background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.7),transparent 60%),${PAPER};
     font-family:Georgia,"Times New Roman",serif;
@@ -72,8 +74,12 @@ const CERTIFICATE_STYLES = `
   .bc-orn-left,.bc-orn-right{top:4.5mm;bottom:4.5mm;width:12px;background-image:${ORN_V};
     background-repeat:repeat-y;background-position:center;}
   .bc-orn-left{left:4.5mm;} .bc-orn-right{right:4.5mm;}
-  .bc-frame-thin{position:absolute;inset:8.8mm;border:1px solid #D9786A;z-index:19;pointer-events:none;}
-  .bc-frame-thick{position:absolute;inset:10.2mm;border:2.2px solid #B40000;z-index:19;pointer-events:none;}
+
+  /* explicit top/right/bottom/left (html2canvas ignores \`inset\`) */
+  .bc-frame-thin{position:absolute;top:8.8mm;right:8.8mm;bottom:8.8mm;left:8.8mm;
+    border:1px solid #D9786A;z-index:19;pointer-events:none;}
+  .bc-frame-thick{position:absolute;top:10.2mm;right:10.2mm;bottom:10.2mm;left:10.2mm;
+    border:2.2px solid #B40000;z-index:19;pointer-events:none;}
 
   /* ---------- HEADER ---------- */
   .bc-header{position:relative;z-index:10;margin:0 16mm;padding-top:15mm;
@@ -84,16 +90,14 @@ const CERTIFICATE_STYLES = `
   .bc-church-name{color:${MAROON};font-family:${BLACKLETTER};font-size:38px;line-height:1.02;
     font-weight:700;white-space:nowrap;}
 
-  /* ---------- BANNER ---------- */
+  /* ---------- BANNER (SVG shape instead of clip-path) ---------- */
   .bc-title-area{position:relative;z-index:10;margin-top:2.5mm;display:flex;justify-content:center;}
-  .bc-banner-outer,.bc-banner-inner{
-    clip-path:polygon(0 50%,2.2% 12%,4% 0,96% 0,97.8% 12%,100% 50%,97.8% 88%,96% 100%,4% 100%,2.2% 88%);
-    display:flex;align-items:center;justify-content:center;}
-  .bc-banner-outer{width:128mm;height:14.5mm;background:${GOLD};}
-  .bc-banner-inner{width:calc(100% - 4px);height:calc(100% - 4px);color:#fff;
-    background:linear-gradient(to bottom,#A80F1F,#7E0A16);}
-  .bc-banner-text{font-family:${BLACKLETTER};font-size:33px;line-height:1;font-weight:700;
-    white-space:nowrap;text-shadow:0 1px 0 rgba(0,0,0,.35);}
+  .bc-banner{position:relative;width:128mm;height:14.5mm;display:flex;
+    align-items:center;justify-content:center;}
+  .bc-banner-svg{position:absolute;top:0;left:0;width:100%;height:100%;display:block;}
+  .bc-banner-text{position:relative;z-index:1;color:#fff;font-family:${BLACKLETTER};
+    font-size:33px;line-height:1;font-weight:700;white-space:nowrap;
+    text-shadow:0 1px 0 rgba(0,0,0,.35);}
 
   /* ---------- WATERMARK ---------- */
   .bc-watermark{position:absolute;left:50%;top:56%;transform:translate(-50%,-50%);width:105mm;
@@ -202,7 +206,10 @@ const dobTriplet = (dateString) => {
 // CERTIFICATE BODY
 // ============================================================
 
-const CertificateBody = ({ r, printRef, churchData }) => {
+const CertificateBody = ({ r, printRef, churchData, inModal = false }) => {
+  // unique gradient id per copy (page + modal + print copies all exist in the DOM)
+  const gradId = "bcGrad" + useId().replace(/:/g, "");
+
   // ---------------- DATA ----------------
 
   const childName = safe(pick(r, ["name", "member_name", "child_name"], null));
@@ -275,17 +282,17 @@ const CertificateBody = ({ r, printRef, churchData }) => {
 
   return (
     <Box
-      ref={printRef}
       id="baptism-report-certificate"
       bg="#FFFFFF"
-      boxShadow="0 3px 15px rgba(0,0,0,0.15)"
+      boxShadow={inModal ? "none" : "0 3px 15px rgba(0,0,0,0.15)"}
       mx="auto"
-      my={4}
+      my={inModal ? 0 : 4}
       w="210mm"
       maxW="100%"
       overflowX="auto"
     >
-      <div className="bc-page">
+      {/* ref is on .bc-page itself so print / PDF capture only the sheet */}
+      <div className="bc-page" ref={printRef}>
         {/* ORNAMENTAL FRAME */}
         <div className="bc-orn bc-orn-top" />
         <div className="bc-orn bc-orn-bottom" />
@@ -328,10 +335,28 @@ const CertificateBody = ({ r, printRef, churchData }) => {
 
         {/* TITLE */}
         <div className="bc-title-area">
-          <div className="bc-banner-outer">
-            <div className="bc-banner-inner">
-              <span className="bc-banner-text">Baptism Certificate</span>
-            </div>
+          <div className="bc-banner">
+            <svg
+              className="bc-banner-svg"
+              viewBox="0 0 1000 100"
+              preserveAspectRatio="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#A80F1F" />
+                  <stop offset="100%" stopColor="#7E0A16" />
+                </linearGradient>
+              </defs>
+              <polygon
+                points="2,50 22,12 40,2 960,2 978,12 998,50 978,88 960,98 40,98 22,88"
+                fill={`url(#${gradId})`}
+                stroke={GOLD}
+                strokeWidth="4"
+                vectorEffect="non-scaling-stroke"
+              />
+            </svg>
+            <span className="bc-banner-text">Baptism Certificate</span>
           </div>
         </div>
 
@@ -532,50 +557,6 @@ const BaptismCertificatePage = () => {
     tag.innerHTML = CERTIFICATE_STYLES;
   }, []);
 
-  const handlePrint = () => {
-    if (!printRef) return;
-
-    const win = window.open("", "_blank", "width=1200,height=1000");
-    if (!win) {
-      alert("Please allow pop-ups to print the certificate.");
-      return;
-    }
-
-    const content = printRef.innerHTML;
-
-    win.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Baptism Certificate</title>
-          <meta charset="UTF-8">
-          <style>
-            ${FONT_IMPORT}
-            * { box-sizing: border-box; margin: 0; padding: 0; }
-            html, body {
-              margin: 0; padding: 0;
-              background: white;
-              font-family: Georgia, "Times New Roman", serif;
-              -webkit-print-color-adjust: exact;
-              print-color-adjust: exact;
-            }
-            @page { size: A4 portrait; margin: 0; }
-            ${CERTIFICATE_STYLES.replace(FONT_IMPORT, "")}
-          </style>
-        </head>
-        <body>${content}</body>
-      </html>
-    `);
-
-    win.document.close();
-    win.focus();
-
-    setTimeout(() => {
-      win.print();
-      setTimeout(() => win.close(), 300);
-    }, 1000);
-  };
-
   const handleDownloadPDF = async () => {
     if (!printRef) return;
 
@@ -589,12 +570,14 @@ const BaptismCertificatePage = () => {
           filename: `Baptism-Certificate-Report.pdf`,
           image: { type: "jpeg", quality: 0.98 },
           html2canvas: {
-            scale: 3,
+            scale: 2,
             useCORS: true,
             backgroundColor: "#ffffff",
             logging: false,
-            allowTaint: true,
             imageTimeout: 5000,
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: 794, // 210mm at 96dpi
           },
           jsPDF: {
             orientation: "p",
@@ -602,7 +585,7 @@ const BaptismCertificatePage = () => {
             format: "a4",
             compress: true,
           },
-          pagebreak: { mode: ["avoid-all", "css", "legacy"] },
+          pagebreak: { mode: ["css"] },
         })
         .from(printRef)
         .save();
@@ -613,12 +596,21 @@ const BaptismCertificatePage = () => {
   };
 
   return (
-    <CertificateShell type="baptism">
-      {(r) => (
+    <CertificateShell
+      type="baptism"
+      renderPrintModal={({ isOpen, onClose, record }) => (
+        <BaptismRegisterPrintModal
+          isOpen={isOpen}
+          onClose={onClose}
+          baptism={record}
+        />
+      )}
+    >
+      {(r, { inModal } = {}) => (
         <Box>
-          {/* ACTION BAR */}
-          <Flex justify="flex-end" align="center" gap={2} mb={3}>
-            <HStack gap={3}>
+          {/* Download PDF only on the page, not inside the print modal */}
+          {!inModal && (
+            <Flex justify="flex-end" align="center" gap={2} mb={3}>
               <Button
                 h="36px"
                 px={5}
@@ -635,26 +627,16 @@ const BaptismCertificatePage = () => {
                 <LuFileDown size={15} />
                 <Text ml="6px">Download PDF</Text>
               </Button>
-
-              <Button
-                h="36px"
-                px={6}
-                bg="#B40000"
-                color="#FFFFFF"
-                fontSize="12px"
-                fontWeight="600"
-                borderRadius="6px"
-                onClick={handlePrint}
-                _hover={{ bg: "#8F0000" }}
-              >
-                <LuPrinter size={15} />
-                <Text ml="6px">Print</Text>
-              </Button>
-            </HStack>
-          </Flex>
+            </Flex>
+          )}
 
           {/* CERTIFICATE */}
-          <CertificateBody r={r} printRef={setPrintRef} churchData={churchData} />
+          <CertificateBody
+            r={r}
+            printRef={inModal ? undefined : setPrintRef}
+            churchData={churchData}
+            inModal={!!inModal}
+          />
         </Box>
       )}
     </CertificateShell>

@@ -260,6 +260,7 @@ const SearchableSelect = ({
 
 // ============================================================
 // DUE TABLE (DYNAMIC LEDGER COLUMNS)
+// forPrint = true  -> print / PDF copy: no sideways scroll, headers wrap
 // ============================================================
 const DueTable = ({ wards, ledgers = [], forPrint = false }) => {
   const headerBg = forPrint ? "#F4D8DE" : "#F7F9FB";
@@ -272,26 +273,50 @@ const DueTable = ({ wards, ledgers = [], forPrint = false }) => {
   const grandTotal = wards.reduce((s, w) => s + (w.ward_total || 0), 0);
   const totalMembers = wards.reduce((s, w) => s + (w.member_count || 0), 0);
 
+  // shared header-cell props
+  const thProps = {
+    px: 3,
+    py: 3,
+    fontSize: "11px",
+    fontWeight: "700",
+    color: headerColor,
+    borderBottom: `1px solid ${rowBorder}`,
+    letterSpacing: "0.3px",
+    whiteSpace: forPrint ? "normal" : "nowrap",
+  };
+
   return (
-    <Box border={`1px solid ${rowBorder}`} borderRadius={forPrint ? "0" : "10px"} overflow="hidden" overflowX="auto">
-      <Box as="table" width="100%" minW="850px" borderCollapse="collapse" fontSize={forPrint ? "11px" : "12px"} fontFamily={forPrint ? "Georgia, serif" : "inherit"}>
+    <Box
+      border={`1px solid ${rowBorder}`}
+      borderRadius={forPrint ? "0" : "10px"}
+      overflow={forPrint ? "visible" : "hidden"}
+      overflowX={forPrint ? "visible" : "auto"}
+    >
+      <Box
+        as="table"
+        width="100%"
+        minW={forPrint ? "0" : "850px"}
+        borderCollapse="collapse"
+        fontSize={forPrint ? "11px" : "12px"}
+        fontFamily={forPrint ? "Georgia, serif" : "inherit"}
+      >
         <Box as="thead">
           <Box as="tr" bg={headerBg}>
-            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="left" {...thProps}>
               Member Name
             </Box>
-            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="left" {...thProps}>
               Family
             </Box>
-            
+
             {/* Dynamic Ledger Columns */}
             {ledgers.map((ledgerName) => (
-              <Box as="th" key={ledgerName} textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+              <Box as="th" key={ledgerName} textAlign="right" {...thProps}>
                 {ledgerName}
               </Box>
             ))}
 
-            <Box as="th" textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="right" {...thProps}>
               Total Due
             </Box>
           </Box>
@@ -349,7 +374,7 @@ const DueTable = ({ wards, ledgers = [], forPrint = false }) => {
               ))}
             </React.Fragment>
           ))}
-          
+
           {/* Grand Total */}
           <Box as="tr" bg={forPrint ? "#F5CED8" : "#F5F7FA"} borderTop={`2px solid ${rowBorder}`}>
             <Box as="td" colSpan={ledgers.length + 2} px={3} py={3} textAlign="right">
@@ -408,9 +433,9 @@ const SubscriptionDueListPage = () => {
       const params = { from: dateFrom, to: dateTo };
       if (selectedWard) params.ward_id = selectedWard;
       if (selectedMember) params.member_id = selectedMember;
-      
+
       const res = await getSubscriptionDueReport(params);
-      
+
       setData({
         wards: res?.data?.wards || [],
         grand_total: res?.data?.grand_total || 0,

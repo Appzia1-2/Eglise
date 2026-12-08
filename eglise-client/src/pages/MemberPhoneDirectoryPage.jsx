@@ -699,7 +699,7 @@ const MemberPhoneDirectoryPage = () => {
             </Box>
 
             <HStack gap={2}>
-              <Button
+              {/* <Button
                 variant="outline"
                 borderColor="#D7193F"
                 color="#D7193F"
@@ -714,7 +714,7 @@ const MemberPhoneDirectoryPage = () => {
               >
                 <LuArrowLeft size={14} style={{ marginRight: 6 }} />
                 Back
-              </Button>
+              </Button> */}
 
               <Button
                 variant="outline"

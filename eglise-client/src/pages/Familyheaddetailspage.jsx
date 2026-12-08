@@ -440,14 +440,14 @@ const FamilyHeadDetailsPage = () => {
               </Button>
 
               {/* PRINT BUTTON */}
-              <Button h="40px" px="18px" bg="var(--white)" color={RED} border="1px solid" borderColor={RED} borderRadius="5px" fontSize="11px" fontWeight="500" onClick={() => setIsPrintOpen(true)} _hover={{ bg: "#FFF8F8" }}>
+              {/* <Button h="40px" px="18px" bg="var(--white)" color={RED} border="1px solid" borderColor={RED} borderRadius="5px" fontSize="11px" fontWeight="500" onClick={() => setIsPrintOpen(true)} _hover={{ bg: "#FFF8F8" }}>
                 <LuFileDown size={17} /><Text ml="6px">Print</Text>
-              </Button>
+              </Button> */}
 
               {/* GENERATE PDF BUTTON */}
-              <Button h="40px" px="18px" bg="var(--white)" color={RED} border="1px solid" borderColor={RED} borderRadius="5px" fontSize="11px" fontWeight="500" onClick={() => setIsPrintOpen(true)} _hover={{ bg: "#FFF8F8" }}>
+              {/* <Button h="40px" px="18px" bg="var(--white)" color={RED} border="1px solid" borderColor={RED} borderRadius="5px" fontSize="11px" fontWeight="500" onClick={() => setIsPrintOpen(true)} _hover={{ bg: "#FFF8F8" }}>
                 <LuFileDown size={17} /><Text ml="6px">Generate PDF</Text>
-              </Button>
+              </Button> */}
 
               <Button h="40px" px="18px" bg={RED} color="var(--white)" borderRadius="5px" fontSize="11px" fontWeight="500" onClick={() => navigate(`/family-heads/${headId}/edit`)} _hover={{ bg: RED_DARK }}>
                 <LuPencil size={17} /><Text ml="6px">Edit Family Head</Text>

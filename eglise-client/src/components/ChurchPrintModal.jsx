@@ -155,7 +155,8 @@ const SheetFooter = () => (
 // PRINT-ONLY COPY
 // ============================================================
 const PrintSheet = ({ church, title, subtitle, variant, children }) => {
-  const isVoucher = variant === "voucher";
+  // "voucher" and "certificate" are both bare (no header / footer / frame)
+  const isVoucher = variant === "voucher" || variant === "certificate";
 
   return createPortal(
     <div id="church-print-root" style={{ background: isVoucher ? "#fff" : CREAM }}>
@@ -205,9 +206,11 @@ const PrintSheet = ({ church, title, subtitle, variant, children }) => {
 // PDF HELPERS
 // ============================================================
 const PX_PER_MM = 96 / 25.4;
-const PDF_SIDE_MM = 14;   // left/right content margin (inside frame)
-const PDF_TOP_MM = 16;    // top content margin (inside frame)
-const PDF_BOTTOM_MM = 16; // bottom content margin (inside frame)
+// These match the Print layout (.print-body padding 0 12mm, spacers 14mm)
+// so the downloaded PDF wraps text and breaks pages like Print does.
+const PDF_SIDE_MM = 12;   // left/right content margin (inside frame)
+const PDF_TOP_MM = 14;    // top content margin (inside frame)
+const PDF_BOTTOM_MM = 14; // bottom content margin (inside frame)
 const CORNER_MM = 18.5;
 
 // Renders the corner flourish to a transparent PNG so it can be stamped on every PDF page
@@ -237,6 +240,9 @@ const hexToRgb = (hex) => {
 
 // ============================================================
 // MAIN COMPONENT
+// variant: "ornate" (default) | "voucher" | "certificate"
+//   certificate = bare sheet, no padding — for self-contained
+//   certificates that already have their own header and frame.
 // ============================================================
 const ChurchPrintModal = ({
   isOpen,
@@ -248,21 +254,27 @@ const ChurchPrintModal = ({
   pdfFileName = "report.pdf",
   defaultOrientation = "portrait",
   variant = "ornate",
+  // "canvas" = one-click PDF file download, laid out to match Print (default)
+  // "print"  = Download PDF opens the browser print dialog (Save as PDF)
+  pdfMode = "canvas",
 }) => {
-  const [orientation, setOrientation] = useState(defaultOrientation);
+  // Vouchers are always landscape (no Portrait option)
+  const startOrientation = variant === "voucher" ? "landscape" : defaultOrientation;
+  const [orientation, setOrientation] = useState(startOrientation);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const printRef = useRef(null);
   const contentRef = useRef(null);
 
   useEffect(() => {
-    if (isOpen) setOrientation(defaultOrientation);
-  }, [isOpen, defaultOrientation]);
+    if (isOpen) setOrientation(startOrientation);
+  }, [isOpen, startOrientation]);
 
-  const isVoucher = variant === "voucher";
+  const isCertificate = variant === "certificate";
+  const isVoucher = variant === "voucher" || isCertificate;
 
   const handlePrint = () => window.print();
 
-  // Voucher: single page, simple capture
+  // Voucher / certificate: single page, simple capture
   const downloadVoucherPdf = async () => {
     if (!printRef.current) return;
     const clone = printRef.current.cloneNode(true);
@@ -289,7 +301,7 @@ const ChurchPrintModal = ({
     let position = 0;
     pdf.addImage(imgData, "JPEG", 0, position, pdfWidth, imgHeight);
     heightLeft -= pdfHeight;
-    while (heightLeft > 0) {
+    while (heightLeft > 1) {
       position = heightLeft - imgHeight;
       pdf.addPage();
       pdf.addImage(imgData, "JPEG", 0, position, pdfWidth, imgHeight);
@@ -335,7 +347,23 @@ const ChurchPrintModal = ({
       const cloneRect = clone.getBoundingClientRect();
       const totalPx = cloneRect.height;
       const rel = (n) => n - cloneRect.top;
+      // Rows can be <tr> OR div/grid rows: any element whose children are
+      // stacked vertically contributes each child's bottom edge as a safe break.
+      const stackedBreaks = [];
+      [clone, ...Array.from(clone.querySelectorAll("*"))].forEach((el) => {
+        const kids = Array.from(el.children).filter(
+          (c) => c.getBoundingClientRect().height > 2
+        );
+        if (kids.length < 2) return;
+        const rects = kids.map((c) => c.getBoundingClientRect());
+        const stacked = rects.every(
+          (r, i) => i === 0 || r.top >= rects[i - 1].bottom - 1
+        );
+        if (stacked) rects.forEach((r) => stackedBreaks.push(rel(r.bottom)));
+      });
+
       const breaks = [
+        ...stackedBreaks,
         // after every table row
         ...Array.from(clone.querySelectorAll("tr")).map((el) => rel(el.getBoundingClientRect().bottom)),
         // before the footer block (never cut inside it)
@@ -447,6 +475,20 @@ const ChurchPrintModal = ({
   };
 
   const handleDownloadPdf = async () => {
+    if (pdfMode === "print") {
+      // Same renderer as Print, so the saved PDF matches the print design exactly.
+      // Pick "Save as PDF" in the dialog; the title becomes the suggested file name.
+      const prevTitle = document.title;
+      document.title = pdfFileName.replace(/\.pdf$/i, "");
+      const restore = () => {
+        document.title = prevTitle;
+        window.removeEventListener("afterprint", restore);
+      };
+      window.addEventListener("afterprint", restore);
+      window.print();
+      return;
+    }
+
     try {
       setIsGeneratingPdf(true);
       if (isVoucher) await downloadVoucherPdf();
@@ -470,10 +512,18 @@ const ChurchPrintModal = ({
             <Flex bg="white" p={3} justify="space-between" align="center" boxShadow="md" position="sticky" top={0} zIndex={10} flexShrink={0}>
               <Button variant="outline" size="sm" onClick={onClose}><LuX style={{ marginRight: "6px" }} /> Close</Button>
 
-              <HStack>
-                <Button size="sm" variant={orientation === "portrait" ? "solid" : "outline"} bg={orientation === "portrait" ? PRIMARY_RED : "white"} color={orientation === "portrait" ? "white" : PRIMARY_RED} borderColor={PRIMARY_RED} onClick={() => setOrientation("portrait")}>Portrait</Button>
-                <Button size="sm" variant={orientation === "landscape" ? "solid" : "outline"} bg={orientation === "landscape" ? PRIMARY_RED : "white"} color={orientation === "landscape" ? "white" : PRIMARY_RED} borderColor={PRIMARY_RED} onClick={() => setOrientation("landscape")}>Landscape</Button>
-              </HStack>
+              {/* Orientation toggle is hidden for certificates (always portrait) */}
+              {!isCertificate ? (
+                <HStack>
+                  {/* Vouchers have no Portrait option */}
+                  {variant !== "voucher" && (
+                    <Button size="sm" variant={orientation === "portrait" ? "solid" : "outline"} bg={orientation === "portrait" ? PRIMARY_RED : "white"} color={orientation === "portrait" ? "white" : PRIMARY_RED} borderColor={PRIMARY_RED} onClick={() => setOrientation("portrait")}>Portrait</Button>
+                  )}
+                  <Button size="sm" variant={orientation === "landscape" ? "solid" : "outline"} bg={orientation === "landscape" ? PRIMARY_RED : "white"} color={orientation === "landscape" ? "white" : PRIMARY_RED} borderColor={PRIMARY_RED} onClick={() => setOrientation("landscape")}>Landscape</Button>
+                </HStack>
+              ) : (
+                <Box />
+              )}
 
               <HStack>
                 <Button size="sm" variant="outline" onClick={handleDownloadPdf} loading={isGeneratingPdf}><LuDownload style={{ marginRight: "6px" }} /> Download PDF</Button>
@@ -509,7 +559,7 @@ const ChurchPrintModal = ({
                 }}
               >
                 {isVoucher ? (
-                  <Box flex="1" display="flex" alignItems="center" justifyContent="center" p={6}>
+                  <Box flex="1" display="flex" alignItems="center" justifyContent="center" p={isCertificate ? 0 : 6}>
                     {children}
                   </Box>
                 ) : (
@@ -636,9 +686,9 @@ const ChurchPrintModal = ({
             .print-bottom-spacer { height: 14mm; }
             .print-body { padding: 0 12mm !important; }
           ` : `
-            .print-top-spacer { height: 10mm; }
-            .print-bottom-spacer { height: 10mm; }
-            .print-body { padding: 0 10mm !important; }
+            .print-top-spacer { height: ${isCertificate ? 0 : 10}mm; }
+            .print-bottom-spacer { height: ${isCertificate ? 0 : 10}mm; }
+            .print-body { padding: 0 ${isCertificate ? 0 : 10}mm !important; }
           `}
 
           .print-content-wrapper { width: 100%; }

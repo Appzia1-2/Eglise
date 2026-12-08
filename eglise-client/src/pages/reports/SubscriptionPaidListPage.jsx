@@ -285,25 +285,39 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
   );
 
   return (
-    <Box border={`1px solid ${rowBorder}`} borderRadius={forPrint ? "0" : "10px"} overflow="hidden" overflowX="auto">
-      <Box as="table" width="100%" minW="850px" borderCollapse="collapse" fontSize={forPrint ? "11px" : "12px"} fontFamily={forPrint ? "Georgia, serif" : "inherit"}>
+    <Box
+      border={`1px solid ${rowBorder}`}
+      borderRadius={forPrint ? "0" : "10px"}
+      overflow="hidden"
+      width="100%"
+      maxW="100%"
+    >
+      <Box
+        as="table"
+        width="100%"
+        minW="0"
+        tableLayout="fixed"
+        borderCollapse="collapse"
+        fontSize={forPrint ? "11px" : { base: "10px", md: "12px" }}
+        fontFamily={forPrint ? "Georgia, serif" : "inherit"}
+      >
         <Box as="thead">
           <Box as="tr" bg={headerBg}>
-            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="normal" overflowWrap="anywhere">
               Member Name
             </Box>
-            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="left" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="normal" overflowWrap="anywhere">
               Family
             </Box>
             
             {/* Dynamic Ledger Columns */}
             {ledgers.map((ledgerName) => (
-              <Box as="th" key={ledgerName} textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+              <Box as="th" key={ledgerName} textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="normal" overflowWrap="anywhere">
                 {ledgerName}
               </Box>
             ))}
 
-            <Box as="th" textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="nowrap">
+            <Box as="th" textAlign="right" px={3} py={3} fontSize="11px" fontWeight="700" color={headerColor} borderBottom={`1px solid ${rowBorder}`} letterSpacing="0.3px" whiteSpace="normal" overflowWrap="anywhere">
               Total Paid
             </Box>
           </Box>
@@ -325,8 +339,8 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
                     </Text>
                   </HStack>
                 </Box>
-                <Box as="td" px={3} py={2.5} textAlign="right">
-                  <Text fontSize="12px" fontWeight="700" color={forPrint ? DARK_RED : PRIMARY_RED} whiteSpace="nowrap">
+                <Box as="td" px={{ base: 1, md: 3 }} py={2.5} textAlign="right">
+                  <Text fontSize="12px" fontWeight="700" color={forPrint ? DARK_RED : PRIMARY_RED} whiteSpace="normal" overflowWrap="anywhere">
                     {fmt(ward.ward_total)}
                   </Text>
                 </Box>
@@ -334,8 +348,8 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
 
               {ward.members.map((member, index) => (
                 <Box as="tr" key={`${ward.ward}-${member.member_id}-${index}`} bg={index % 2 === 1 ? stripeBg : "white"} borderBottom={`1px solid ${rowBorder}`}>
-                  <Box as="td" px={3} py={2} pl={7} color={TEXT_COLOR}>{member.name}</Box>
-                  <Box as="td" px={3} py={2} color={TEXT_COLOR}>
+                  <Box as="td" px={{ base: 1, md: 3 }} py={2} pl={{ base: 2, md: 7 }} color={TEXT_COLOR} overflowWrap="anywhere">{member.name}</Box>
+                  <Box as="td" px={{ base: 1, md: 3 }} py={2} color={TEXT_COLOR} overflowWrap="anywhere">
                     <Text>{member.family_name}</Text>
                     {member.house_name && <Text fontSize="10px" color={SECONDARY_TEXT}>{member.house_name}</Text>}
                   </Box>
@@ -344,7 +358,7 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
                   {ledgers.map((ledgerName) => {
                     const amt = member.ledgers?.[ledgerName] || 0;
                     return (
-                      <Box as="td" key={ledgerName} px={3} py={2} textAlign="right" color={TEXT_COLOR} whiteSpace="nowrap">
+                      <Box as="td" key={ledgerName} px={{ base: 1, md: 3 }} py={2} textAlign="right" color={TEXT_COLOR} whiteSpace="normal" overflowWrap="anywhere">
                         {amt > 0 ? (
                           <Text fontWeight="600">{fmt(amt)}</Text>
                         ) : (
@@ -355,7 +369,7 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
                   })}
 
                   {/* Total Paid */}
-                  <Box as="td" px={3} py={2} textAlign="right" fontWeight="600" color={TEXT_COLOR} whiteSpace="nowrap">
+                  <Box as="td" px={{ base: 1, md: 3 }} py={2} textAlign="right" fontWeight="600" color={TEXT_COLOR} whiteSpace="normal" overflowWrap="anywhere">
                     {fmt(member.total_paid)}
                   </Box>
                 </Box>
@@ -370,7 +384,7 @@ const PaidTable = ({ wards, ledgers = [], forPrint = false }) => {
                 Grand Total Paid {!forPrint ? ` (${totalMembers} members)` : ""}
               </Text>
             </Box>
-            <Box as="td" px={3} py={3} textAlign="right" fontWeight="700" color={forPrint ? DARK_RED : TEXT_COLOR} fontSize="12px" whiteSpace="nowrap">
+            <Box as="td" px={{ base: 1, md: 3 }} py={3} textAlign="right" fontWeight="700" color={forPrint ? DARK_RED : TEXT_COLOR} fontSize="12px" whiteSpace="normal" overflowWrap="anywhere">
               {fmt(grandTotal)}
             </Box>
           </Box>

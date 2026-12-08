@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -27,7 +28,6 @@ import {
   LuPhone,
   LuPrinter,
   LuUser,
-  LuUsers,
   LuMail,
   LuGraduationCap,
   LuBriefcaseBusiness,
@@ -57,7 +57,6 @@ const RED = "#B40000";
 const RED_DARK = "#970000";
 
 const NAVY = "#14245B";
-const NAVY_LIGHT = "#26396C";
 
 const TEXT = "#26345A";
 const MUTED = "#68758F";
@@ -71,21 +70,13 @@ const PAGE_BG = "#FFFFFF";
 
 const getArrayData = (response) => {
   const data = response?.data ?? response ?? [];
-
-  if (Array.isArray(data)) {
-    return data;
-  }
-
-  if (Array.isArray(data?.results)) {
-    return data.results;
-  }
-
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.results)) return data.results;
   return [];
 };
 
 const getObjectName = (value) => {
   if (!value) return "";
-
   if (typeof value === "object") {
     return (
       value.name ||
@@ -96,19 +87,13 @@ const getObjectName = (value) => {
       ""
     );
   }
-
   return String(value);
 };
 
 const formatDate = (date) => {
   if (!date) return "—";
-
   const parsed = new Date(date);
-
-  if (Number.isNaN(parsed.getTime())) {
-    return date;
-  }
-
+  if (Number.isNaN(parsed.getTime())) return date;
   return parsed.toLocaleDateString("en-GB", {
     day: "2-digit",
     month: "short",
@@ -118,38 +103,21 @@ const formatDate = (date) => {
 
 const getAge = (dob) => {
   if (!dob) return "—";
-
   const birthDate = new Date(dob);
-
-  if (Number.isNaN(birthDate.getTime())) {
-    return "—";
-  }
+  if (Number.isNaN(birthDate.getTime())) return "—";
 
   const today = new Date();
+  let age = today.getFullYear() - birthDate.getFullYear();
+  const month = today.getMonth() - birthDate.getMonth();
 
-  let age =
-    today.getFullYear() -
-    birthDate.getFullYear();
-
-  const month =
-    today.getMonth() -
-    birthDate.getMonth();
-
-  if (
-    month < 0 ||
-    (month === 0 &&
-      today.getDate() <
-        birthDate.getDate())
-  ) {
+  if (month < 0 || (month === 0 && today.getDate() < birthDate.getDate())) {
     age--;
   }
-
   return age >= 0 ? age : "—";
 };
 
 const getInitials = (name) => {
   if (!name) return "FH";
-
   return name
     .split(" ")
     .filter(Boolean)
@@ -159,96 +127,73 @@ const getInitials = (name) => {
     .toUpperCase();
 };
 
+const getHeadImage = (head) =>
+  head?.family_image || head?.image || head?.photo || head?.image_url;
+
 /* ============================================================
    INFO ROW
 ============================================================ */
 
-const InfoRow = ({
-  icon,
-  label,
-  value,
-  width = "170px",
-}) => {
-  return (
-    <Flex
-      align="center"
-      gap="10px"
+const InfoRow = ({ icon, label, value, width = "170px" }) => (
+  <Flex align="center" gap="10px" minW="0">
+    {icon && (
+      <Box color={RED} flexShrink="0">
+        {icon}
+      </Box>
+    )}
+
+    <Text fontSize="11px" color={TEXT} minW={width} flexShrink="0">
+      {label}
+    </Text>
+
+    <Text
+      fontSize="11px"
+      color={NAVY}
+      fontWeight="500"
       minW="0"
+      overflow="hidden"
+      textOverflow="ellipsis"
+      whiteSpace="nowrap"
     >
-      {icon && (
-        <Box
-          color={RED}
-          flexShrink="0"
-        >
-          {icon}
-        </Box>
-      )}
-
-      <Text
-        fontSize="11px"
-        color={TEXT}
-        minW={width}
-        flexShrink="0"
-      >
-        {label}
-      </Text>
-
-      <Text
-        fontSize="11px"
-        color={NAVY}
-        fontWeight="500"
-        minW="0"
-        overflow="hidden"
-        textOverflow="ellipsis"
-        whiteSpace="nowrap"
-      >
-        {value || "—"}
-      </Text>
-    </Flex>
-  );
-};
+      {value || "—"}
+    </Text>
+  </Flex>
+);
 
 /* ============================================================
    SECTION CARD
 ============================================================ */
 
-const SectionCard = ({
-  title,
-  icon,
-  children,
-}) => {
-  return (
-    <Box
-      bg="white"
-      border="1px solid"
-      borderColor={BORDER}
-      borderRadius="7px"
-      px={{ base: "14px", md: "18px" }}
-      py="12px"
-      width="100%"
-    >
-      <Flex
-        align="center"
-        gap="9px"
-        mb="8px"
-      >
-        <Box color={RED}>
-          {icon}
-        </Box>
+const SectionCard = ({ title, icon, children }) => (
+  <Box
+    bg="white"
+    border="1px solid"
+    borderColor={BORDER}
+    borderRadius="7px"
+    px={{ base: "14px", md: "18px" }}
+    py="12px"
+    width="100%"
+  >
+    <Flex align="center" gap="9px" mb="8px">
+      <Box color={RED}>{icon}</Box>
+      <Text color={NAVY} fontSize="16px" fontWeight="700">
+        {title}
+      </Text>
+    </Flex>
+    {children}
+  </Box>
+);
 
-        <Text
-          color={NAVY}
-          fontSize="16px"
-          fontWeight="700"
-        >
-          {title}
-        </Text>
-      </Flex>
+/* ============================================================
+   PRINT ROW
+============================================================ */
 
-      {children}
-    </Box>
-  );
-};
+const PrintRow = ({ label, value }) => (
+  <div className="print-row">
+    <span className="print-row-label">{label}</span>
+    <span className="print-row-value">{value || "—"}</span>
+  </div>
+);
 
 /* ============================================================
    PRINT PREVIEW
@@ -269,34 +214,25 @@ const PrintPreview = ({
   formatDate,
   onClose,
 }) => {
-  const [paperSize, setPaperSize] =
-    useState("A4");
-
-  const [orientation, setOrientation] =
-    useState("portrait");
+  const [paperSize, setPaperSize] = useState("A4");
+  const [orientation, setOrientation] = useState("portrait");
 
   useEffect(() => {
-    document.body.classList.add(
-      "print-preview-open"
-    );
-
-    return () => {
-      document.body.classList.remove(
-        "print-preview-open"
-      );
-    };
+    document.body.classList.add("print-preview-open");
+    return () => document.body.classList.remove("print-preview-open");
   }, []);
 
-  const handlePrint = () => {
-    window.print();
-  };
+  // "Download PDF" = browser print dialog -> Save as PDF
+  const handlePrint = () => window.print();
 
-  const handleDownloadPDF = () => {
-    window.print();
-  };
+  const headImage = getHeadImage(head);
+  const headAgeValue = head?.age ?? getAge(head?.dob);
+  const headAgeText = headAgeValue !== "—" ? `${headAgeValue} Years` : "—";
 
-  return (
+  // Rendered straight into <body> so no parent layout can clip the print
+  return createPortal(
     <Box
+      className="print-overlay"
       position="fixed"
       inset="0"
       zIndex="9999"
@@ -315,79 +251,41 @@ const PrintPreview = ({
         bg="white"
         borderBottom="1px solid #D8DEE8"
         minH="62px"
-        px={{
-          base: "14px",
-          md: "28px",
-        }}
+        px={{ base: "14px", md: "28px" }}
         align="center"
         justify="space-between"
         gap="15px"
         flexWrap="wrap"
       >
-        <Text
-          color={NAVY}
-          fontSize="20px"
-          fontWeight="800"
-        >
+        <Text color={NAVY} fontSize="20px" fontWeight="800">
           Print Preview
         </Text>
 
-        <HStack
-          gap="10px"
-          flexWrap="wrap"
-        >
+        <HStack gap="10px" flexWrap="wrap">
           {/* PAPER SIZE */}
-
           <select
             value={paperSize}
-            onChange={(e) =>
-              setPaperSize(e.target.value)
-            }
+            onChange={(e) => setPaperSize(e.target.value)}
             className="print-control"
           >
-            <option value="A4">
-              A4
-            </option>
-
-            <option value="A3">
-              A3
-            </option>
-
-            <option value="A5">
-              A5
-            </option>
-
-            <option value="Letter">
-              Letter
-            </option>
-
-            <option value="Legal">
-              Legal
-            </option>
+            <option value="A4">A4</option>
+            <option value="A3">A3</option>
+            <option value="A5">A5</option>
+            <option value="Letter">Letter</option>
+            <option value="Legal">Legal</option>
           </select>
 
           {/* ORIENTATION */}
-
           <select
             value={orientation}
-            onChange={(e) =>
-              setOrientation(
-                e.target.value
-              )
-            }
+            onChange={(e) => setOrientation(e.target.value)}
             className="print-control"
           >
-            <option value="portrait">
-              Portrait
-            </option>
-
-            <option value="landscape">
-              Landscape
-            </option>
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
           </select>
 
           {/* CLOSE */}
-
           <Button
             h="38px"
             px="20px"
@@ -399,14 +297,10 @@ const PrintPreview = ({
             onClick={onClose}
           >
             <LuX size={16} />
-
-            <Text ml="6px">
-              Close
-            </Text>
+            <Text ml="6px">Close</Text>
           </Button>
 
           {/* DOWNLOAD PDF */}
-
           <Button
             h="38px"
             px="20px"
@@ -416,19 +310,13 @@ const PrintPreview = ({
             borderColor={RED}
             borderRadius="5px"
             fontSize="12px"
-            onClick={
-              handleDownloadPDF
-            }
+            onClick={handlePrint}
           >
             <LuFileDown size={17} />
-
-            <Text ml="6px">
-              Download PDF
-            </Text>
+            <Text ml="6px">Download PDF</Text>
           </Button>
 
           {/* PRINT */}
-
           <Button
             h="38px"
             px="22px"
@@ -438,15 +326,10 @@ const PrintPreview = ({
             fontSize="12px"
             fontWeight="600"
             onClick={handlePrint}
-            _hover={{
-              bg: RED_DARK,
-            }}
+            _hover={{ bg: RED_DARK }}
           >
             <LuPrinter size={17} />
-
-            <Text ml="6px">
-              Print
-            </Text>
+            <Text ml="6px">Print</Text>
           </Button>
         </HStack>
       </Flex>
@@ -457,182 +340,80 @@ const PrintPreview = ({
 
       <Box
         className="print-preview-background"
-        py={{
-          base: "20px",
-          md: "32px",
-        }}
+        py={{ base: "20px", md: "32px" }}
         px="15px"
       >
         <Box
           className={`print-paper print-${paperSize.toLowerCase()} print-${orientation}`}
         >
-          {/* ==================================================
-              PRINT HEADER
-          ================================================== */}
-
+          {/* PRINT HEADER */}
           <Flex
             className="print-header"
             justify="space-between"
             align="flex-start"
           >
-            {/* LOGO */}
+            <Box className="print-logo" display="flex" alignItems="center">
+              <img
+                src={logo}
+                alt="Eglise"
+                style={{
+                  width: "150px",
+                  height: "auto",
+                  objectFit: "contain",
+                  display: "block",
+                }}
+              />
+            </Box>
 
-            <Box
-  className="print-logo"
-  display="flex"
-  alignItems="center"
->
-  <img
-    src={logo}
-    alt="Eglise"
-    style={{
-      width: "150px",
-      height: "auto",
-      objectFit: "contain",
-      display: "block",
-    }}
-  />
-</Box>
-
-            {/* PROFILE TITLE */}
-
-            <Box
-              className="print-profile-title"
-              textAlign="right"
-            >
-              <Text>
-                FAMILY HEAD PROFILE
-              </Text>
+            <Box className="print-profile-title" textAlign="right">
+              <Text>FAMILY HEAD PROFILE</Text>
             </Box>
           </Flex>
 
-          {/* ==================================================
-              PROFILE
-          ================================================== */}
-
-          <Flex
-            className="print-profile"
-            align="center"
-            gap="20px"
-          >
-            {/* IMAGE */}
-
-            <Box
-              className="print-profile-image"
-            >
-              {(
-                head?.family_image ||
-                head?.image ||
-                head?.photo ||
-                head?.image_url
-              ) ? (
-                <img
-                  src={
-                    head?.family_image ||
-                    head?.image ||
-                    head?.photo ||
-                    head?.image_url
-                  }
-                  alt={
-                    head?.name ||
-                    "Family Head"
-                  }
-                />
+          {/* PROFILE */}
+          <Flex className="print-profile" align="center" gap="20px">
+            <Box className="print-profile-image">
+              {headImage ? (
+                <img src={headImage} alt={head?.name || "Family Head"} />
               ) : (
-                <Box className="print-avatar">
-                  {getInitials(
-                    head?.name
-                  )}
-                </Box>
+                <Box className="print-avatar">{getInitials(head?.name)}</Box>
               )}
             </Box>
 
-            {/* NAME */}
-
-            <Box
-              className="print-profile-details"
-              flex="1"
-            >
+            <Box className="print-profile-details" flex="1">
               <Text className="print-head-name">
-                {head?.name ||
-                  "Family Head"}
+                {head?.name || "Family Head"}
               </Text>
 
-              <Flex
-                className="print-family-house"
-                align="center"
-                gap="8px"
-              >
-                <span>
-                  {familyName}
-                </span>
-
-                <span>
-                  •
-                </span>
-
-                <span>
-                  {head?.house_name ||
-                    "—"}
-                </span>
+              <Flex className="print-family-house" align="center" gap="8px">
+                <span>{familyName}</span>
+                <span>•</span>
+                <span>{head?.house_name || "—"}</span>
               </Flex>
-
-              {/* STATUS */}
 
               <Box className="print-active">
                 <span className="active-dot"></span>
-
-                {head?.is_active
-                  ? "Active"
-                  : "Inactive"}
+                {head?.is_active ? "Active" : "Inactive"}
               </Box>
 
-              {/* SUMMARY */}
-
-              <Flex
-                className="print-summary"
-              >
+              <Flex className="print-summary">
                 <Box>
-                  <strong>
-                    Ward
-                  </strong>
-
-                  <span>
-                    {wardName}
-                  </span>
+                  <strong>Ward</strong>
+                  <span>{wardName}</span>
                 </Box>
-
                 <Box>
-                  <strong>
-                    Grade
-                  </strong>
-
-                  <span>
-                    {gradeName}
-                  </span>
+                  <strong>Grade</strong>
+                  <span>{gradeName}</span>
                 </Box>
-
                 <Box>
-                  <strong>
-                    Member Since
-                  </strong>
-
-                  <span>
-                    {memberSince
-                      ? formatDate(
-                          memberSince
-                        )
-                      : "—"}
-                  </span>
+                  <strong>Member Since</strong>
+                  <span>{memberSince ? formatDate(memberSince) : "—"}</span>
                 </Box>
               </Flex>
             </Box>
           </Flex>
 
-          {/* ==================================================
-              SECTION 1
-          ================================================== */}
-
+          {/* SECTION 1 */}
           <div className="print-section">
             <div className="print-section-title">
               1. Personal &amp; Contact Information
@@ -646,124 +427,42 @@ const PrintPreview = ({
               <Box>
                 <PrintRow
                   label="Baptism Name"
-                  value={
-                    head?.baptismal_name ||
-                    head?.baptism_name
-                  }
+                  value={head?.baptismal_name || head?.baptism_name}
                 />
-
-                <PrintRow
-                  label="Gender"
-                  value={head?.gender}
-                />
-
+                <PrintRow label="Gender" value={head?.gender} />
                 <PrintRow
                   label="Date of Birth"
-                  value={
-                    head?.dob
-                      ? formatDate(
-                          head.dob
-                        )
-                      : "—"
-                  }
+                  value={head?.dob ? formatDate(head.dob) : "—"}
                 />
-
-                <PrintRow
-                  label="Age"
-                  value={
-                    head?.age ??
-                    getAge(head?.dob) !==
-                      "—"
-                      ? `${
-                          head?.age ??
-                          getAge(
-                            head?.dob
-                          )
-                        } Years`
-                      : "—"
-                  }
-                />
-
-                <PrintRow
-                  label="Blood Group"
-                  value={
-                    head?.blood_group
-                  }
-                />
-
-                <PrintRow
-                  label="Marital Status"
-                  value={
-                    head?.marital_status
-                  }
-                />
+                <PrintRow label="Age" value={headAgeText} />
+                <PrintRow label="Blood Group" value={head?.blood_group} />
+                <PrintRow label="Marital Status" value={head?.marital_status} />
               </Box>
 
               <Box>
-                <PrintRow
-                  label="Spouse Name"
-                  value={
-                    head?.spouse_name
-                  }
-                />
-
-                <PrintRow
-                  label="Father Name"
-                  value={
-                    head?.father_name
-                  }
-                />
-
-                <PrintRow
-                  label="Mother Name"
-                  value={
-                    head?.mother_name
-                  }
-                />
-
-                <PrintRow
-                  label="Email"
-                  value={head?.email}
-                />
-
+                <PrintRow label="Spouse Name" value={head?.spouse_name} />
+                <PrintRow label="Father Name" value={head?.father_name} />
+                <PrintRow label="Mother Name" value={head?.mother_name} />
+                <PrintRow label="Email" value={head?.email} />
                 <PrintRow
                   label="Mobile Number"
-                  value={
-                    head?.mobile_no ||
-                    head?.phone_number ||
-                    head?.mobile
-                  }
+                  value={head?.mobile_no || head?.phone_number || head?.mobile}
                 />
-
                 <PrintRow
                   label="Phone Number"
-                  value={
-                    head?.phone_no ||
-                    "—"
-                  }
+                  value={head?.phone_no || "—"}
                 />
               </Box>
             </Grid>
           </div>
 
-          {/* ==================================================
-              SECTION 2
-          ================================================== */}
-
+          {/* SECTION 2 */}
           <div className="print-section">
-            <div className="print-section-title">
-              2. Address
-            </div>
-
-            <Text className="print-address">
-              {address || "—"}
-            </Text>
+            <div className="print-section-title">2. Address</div>
+            <Text className="print-address">{address || "—"}</Text>
           </div>
 
-          {/* ==================================================
-              SECTION 3
-          ================================================== */}
-
+          {/* SECTION 3 */}
           <div className="print-section">
             <div className="print-section-title">
               3. Sacraments, Education &amp; Parish Membership
@@ -778,190 +477,88 @@ const PrintPreview = ({
                 <PrintRow
                   label="Date of Baptism"
                   value={
-                    head?.date_of_baptism
-                      ? formatDate(
-                          head.date_of_baptism
-                        )
-                      : "—"
+                    head?.date_of_baptism ? formatDate(head.date_of_baptism) : "—"
                   }
                 />
-
                 <PrintRow
                   label="Parish of Baptism"
-                  value={
-                    head?.parish_of_baptism
-                  }
+                  value={head?.parish_of_baptism}
                 />
-
                 <PrintRow
                   label="Educational Qualification"
-                  value={
-                    head?.educational_qualification
-                  }
+                  value={head?.educational_qualification}
                 />
-
                 <PrintRow
                   label="Sunday School Qualification"
-                  value={
-                    head?.sunday_school_qualification
-                  }
+                  value={head?.sunday_school_qualification}
                 />
               </Box>
 
               <Box>
-                <PrintRow
-                  label="Profession"
-                  value={
-                    head?.profession
-                  }
-                />
-
+                <PrintRow label="Profession" value={head?.profession} />
                 <PrintRow
                   label="Joining Date"
-                  value={
-                    head?.joining_date
-                      ? formatDate(
-                          head.joining_date
-                        )
-                      : "—"
-                  }
+                  value={head?.joining_date ? formatDate(head.joining_date) : "—"}
                 />
-
                 <PrintRow
                   label="Transferred From"
-                  value={
-                    head?.transferred_from
-                  }
+                  value={head?.transferred_from}
                 />
-
                 <PrintRow
                   label="Status"
-                  value={
-                    head?.is_active
-                      ? "Active"
-                      : "Inactive"
-                  }
+                  value={head?.is_active ? "Active" : "Inactive"}
                 />
               </Box>
             </Grid>
           </div>
 
-          {/* ==================================================
-              SECTION 4 DEPENDENTS
-          ================================================== */}
-
+          {/* SECTION 4 DEPENDENTS */}
           <div className="print-section">
             <div className="print-section-title">
               4. Dependents ({members.length})
             </div>
 
             {members.length === 0 ? (
-              <Text
-                className="print-empty"
-              >
-                No dependent records
-                found.
-              </Text>
+              <Text className="print-empty">No dependent records found.</Text>
             ) : (
               <table className="print-dependent-table">
                 <thead>
                   <tr>
-                    <th>
-                      Name
-                    </th>
-
-                    <th>
-                      Relationship
-                    </th>
-
-                    <th>
-                      Age
-                    </th>
-
-                    <th>
-                      Mobile Number
-                    </th>
+                    <th>Name</th>
+                    <th>Relationship</th>
+                    <th>Age</th>
+                    <th>Mobile Number</th>
                   </tr>
                 </thead>
 
                 <tbody>
-                  {members.map(
-                    (
-                      member,
-                      index
-                    ) => {
-                      const memberName =
-                        member?.name ||
-                        "Unnamed";
+                  {members.map((member, index) => {
+                    const memberName = member?.name || "Unnamed";
+                    const age = member?.age ?? getAge(member?.dob);
 
-                      const age =
-                        member?.age ??
-                        getAge(
-                          member?.dob
-                        );
-
-                      const phone =
-                        getMemberPhone(
-                          member
-                        );
-
-                      return (
-                        <tr
-                          key={
-                            member?.id ||
-                            index
-                          }
-                        >
-                          <td>
-                            {memberName}
-                          </td>
-
-                          <td>
-                            {getRelationship(
-                              member
-                            )}
-                          </td>
-
-                          <td>
-                            {age !==
-                            "—"
-                              ? `${age} Years`
-                              : "—"}
-                          </td>
-
-                          <td>
-                            {phone}
-                          </td>
-                        </tr>
-                      );
-                    }
-                  )}
+                    return (
+                      <tr key={member?.id || index}>
+                        <td>{memberName}</td>
+                        <td>{getRelationship(member)}</td>
+                        <td>{age !== "—" ? `${age} Years` : "—"}</td>
+                        <td>{getMemberPhone(member)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
           </div>
 
-          {/* ==================================================
-              FOOTER
-          ================================================== */}
-
+          {/* FOOTER */}
           <Flex
             className="print-document-footer"
             justify="space-between"
             align="center"
           >
             <Text>
-              Generated on{" "}
-              {formatDate(
-                new Date()
-              )}{" "}
-              &nbsp; • &nbsp; Eglise Parish
-              Solution for Church
-              Management
-            </Text>
-
-            <Text>
-              Page 1 of 1
+              Generated on {formatDate(new Date())} &nbsp; • &nbsp; Eglise
+              Parish Solution for Church Management
             </Text>
           </Flex>
         </Box>
@@ -973,6 +570,12 @@ const PrintPreview = ({
 
       <style>
         {`
+          /* paper size + orientation follow the toolbar dropdowns */
+          @page {
+            size: ${paperSize} ${orientation};
+            margin: 10mm;
+          }
+
           body.print-preview-open {
             overflow: hidden;
           }
@@ -1002,77 +605,28 @@ const PrintPreview = ({
             margin: 0 auto;
             padding: 24px 32px;
             box-sizing: border-box;
-            box-shadow:
-              0 2px 12px rgba(0, 0, 0, 0.16);
-
+            box-shadow: 0 2px 12px rgba(0, 0, 0, 0.16);
             color: #26345A;
-            font-family:
-              Arial,
-              Helvetica,
-              sans-serif;
+            font-family: Arial, Helvetica, sans-serif;
           }
 
-          /* -----------------------------------------------
-             PAPER SIZES
-          ------------------------------------------------ */
+          /* ---------------- PAPER SIZES ---------------- */
 
-          .print-a4 {
-            width: 794px;
-            min-height: 1123px;
-          }
+          .print-a4 { width: 794px; min-height: 1123px; }
+          .print-a3 { width: 1123px; min-height: 1587px; }
+          .print-a5 { width: 559px; min-height: 794px; }
+          .print-letter { width: 816px; min-height: 1056px; }
+          .print-legal { width: 816px; min-height: 1344px; }
 
-          .print-a3 {
-            width: 1123px;
-            min-height: 1587px;
-          }
+          /* ---------------- LANDSCAPE PREVIEW ---------------- */
 
-          .print-a5 {
-            width: 559px;
-            min-height: 794px;
-          }
+          .print-a4.print-landscape { width: 1123px; min-height: 794px; }
+          .print-a3.print-landscape { width: 1587px; min-height: 1123px; }
+          .print-a5.print-landscape { width: 794px; min-height: 559px; }
+          .print-letter.print-landscape { width: 1056px; min-height: 816px; }
+          .print-legal.print-landscape { width: 1344px; min-height: 816px; }
 
-          .print-letter {
-            width: 816px;
-            min-height: 1056px;
-          }
-
-          .print-legal {
-            width: 816px;
-            min-height: 1344px;
-          }
-
-          /* -----------------------------------------------
-             LANDSCAPE PREVIEW
-          ------------------------------------------------ */
-
-          .print-a4.print-landscape {
-            width: 1123px;
-            min-height: 794px;
-          }
-
-          .print-a3.print-landscape {
-            width: 1587px;
-            min-height: 1123px;
-          }
-
-          .print-a5.print-landscape {
-            width: 794px;
-            min-height: 559px;
-          }
-
-          .print-letter.print-landscape {
-            width: 1056px;
-            min-height: 816px;
-          }
-
-          .print-legal.print-landscape {
-            width: 1344px;
-            min-height: 816px;
-          }
-
-          /* -----------------------------------------------
-             HEADER
-          ------------------------------------------------ */
+          /* ---------------- HEADER ---------------- */
 
           .print-header {
             padding-bottom: 12px;
@@ -1087,22 +641,13 @@ const PrintPreview = ({
 
           .print-profile-title {
             padding-top: 7px;
-          }
-
-          .print-profile-title > p,
-          .print-profile-title {
             color: #14245B;
-          }
-
-          .print-profile-title {
             font-size: 18px;
             font-weight: 800;
             letter-spacing: 0.2px;
           }
 
-          /* -----------------------------------------------
-             PROFILE
-          ------------------------------------------------ */
+          /* ---------------- PROFILE ---------------- */
 
           .print-profile {
             padding: 13px 0;
@@ -1164,9 +709,7 @@ const PrintPreview = ({
             display: inline-block;
           }
 
-          .print-summary {
-            margin-top: 9px;
-          }
+          .print-summary { margin-top: 9px; }
 
           .print-summary > div {
             display: flex;
@@ -1176,13 +719,8 @@ const PrintPreview = ({
             border-right: 1px solid #D7DCE5;
           }
 
-          .print-summary > div:first-child {
-            padding-left: 0;
-          }
-
-          .print-summary > div:last-child {
-            border-right: none;
-          }
+          .print-summary > div:first-child { padding-left: 0; }
+          .print-summary > div:last-child { border-right: none; }
 
           .print-summary strong {
             color: #14245B;
@@ -1195,28 +733,21 @@ const PrintPreview = ({
             font-size: 11px;
           }
 
-          /* -----------------------------------------------
-             SECTIONS
-          ------------------------------------------------ */
+          /* ---------------- SECTIONS ---------------- */
 
-          .print-section {
-            padding-top: 11px;
-          }
+          .print-section { padding-top: 11px; }
 
           .print-section-title {
             margin-bottom: 7px;
             padding-bottom: 5px;
             border-bottom: 1px solid #D7DCE5;
-
             color: #14245B;
             font-size: 15px;
             line-height: 1.3;
             font-weight: 800;
           }
 
-          .print-info-grid {
-            margin-top: 4px;
-          }
+          .print-info-grid { margin-top: 4px; }
 
           .print-row {
             display: grid;
@@ -1246,9 +777,7 @@ const PrintPreview = ({
             line-height: 1.5;
           }
 
-          /* -----------------------------------------------
-             DEPENDENTS
-          ------------------------------------------------ */
+          /* ---------------- DEPENDENTS ---------------- */
 
           .print-dependent-table {
             width: 100%;
@@ -1261,7 +790,6 @@ const PrintPreview = ({
             padding: 7px 9px;
             border: 1px solid #BFC7D4;
             background: #FAFAFA;
-
             color: #14245B;
             text-align: left;
             font-size: 12px;
@@ -1271,7 +799,6 @@ const PrintPreview = ({
           .print-dependent-table td {
             padding: 7px 9px;
             border: 1px solid #BFC7D4;
-
             color: #26345A;
             font-size: 12px;
             font-weight: 500;
@@ -1282,9 +809,7 @@ const PrintPreview = ({
             font-size: 12px;
           }
 
-          /* -----------------------------------------------
-             FOOTER
-          ------------------------------------------------ */
+          /* ---------------- FOOTER ---------------- */
 
           .print-document-footer {
             margin-top: 16px;
@@ -1298,9 +823,7 @@ const PrintPreview = ({
             font-size: 9px;
           }
 
-          /* -----------------------------------------------
-             LANDSCAPE
-          ------------------------------------------------ */
+          /* ---------------- LANDSCAPE ---------------- */
 
           .print-landscape .print-info-grid {
             grid-template-columns: 1fr 1fr !important;
@@ -1321,13 +844,9 @@ const PrintPreview = ({
             font-size: 13px;
           }
 
-          /* -----------------------------------------------
-             A3
-          ------------------------------------------------ */
+          /* ---------------- A3 ---------------- */
 
-          .print-a3 .print-section-title {
-            font-size: 18px;
-          }
+          .print-a3 .print-section-title { font-size: 18px; }
 
           .print-a3 .print-row {
             font-size: 14px;
@@ -1335,9 +854,7 @@ const PrintPreview = ({
             min-height: 25px;
           }
 
-          .print-a3 .print-address {
-            font-size: 14px;
-          }
+          .print-a3 .print-address { font-size: 14px; }
 
           .print-a3 .print-dependent-table td,
           .print-a3 .print-dependent-table th {
@@ -1345,17 +862,10 @@ const PrintPreview = ({
             padding: 9px 10px;
           }
 
-          /* -----------------------------------------------
-             SMALL PAPER
-          ------------------------------------------------ */
+          /* ---------------- SMALL PAPER ---------------- */
 
-          .print-a5 {
-            padding: 18px 22px;
-          }
-
-          .print-a5 .print-logo img {
-            width: 115px;
-          }
+          .print-a5 { padding: 18px 22px; }
+          .print-a5 .print-logo img { width: 115px; }
 
           .print-a5 .print-profile-image img,
           .print-a5 .print-avatar {
@@ -1363,13 +873,8 @@ const PrintPreview = ({
             height: 75px;
           }
 
-          .print-a5 .print-head-name {
-            font-size: 19px;
-          }
-
-          .print-a5 .print-section-title {
-            font-size: 12px;
-          }
+          .print-a5 .print-head-name { font-size: 19px; }
+          .print-a5 .print-section-title { font-size: 12px; }
 
           .print-a5 .print-row {
             grid-template-columns: 120px 1fr;
@@ -1377,9 +882,7 @@ const PrintPreview = ({
             min-height: 18px;
           }
 
-          .print-a5 .print-address {
-            font-size: 9px;
-          }
+          .print-a5 .print-address { font-size: 9px; }
 
           .print-a5 .print-dependent-table td,
           .print-a5 .print-dependent-table th {
@@ -1387,45 +890,39 @@ const PrintPreview = ({
             padding: 5px;
           }
 
-          /* -----------------------------------------------
-             PRINT MEDIA
-          ------------------------------------------------ */
+          /* ---------------- PRINT MEDIA ---------------- */
 
           @media print {
-            @page {
-              margin: 10mm;
-            }
-
             html,
-            body {
+            body,
+            body.print-preview-open {
               margin: 0 !important;
               padding: 0 !important;
-              background: white !important;
+              height: auto !important;
+              overflow: visible !important;
+              background: #ffffff !important;
             }
 
-            body * {
-              visibility: hidden;
+            /* print ONLY the preview: hide the app root + any portals */
+            body > *:not(.print-overlay) {
+              display: none !important;
             }
 
-            .print-paper,
-            .print-paper * {
-              visibility: visible;
-            }
-
-            .print-paper {
-              position: absolute;
-              left: 0;
-              top: 0;
+            /* un-fix the overlay so every page prints */
+            .print-overlay {
+              display: block !important;
+              position: static !important;
+              inset: auto !important;
               width: 100% !important;
-              min-height: auto !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              box-shadow: none !important;
+              height: auto !important;
+              max-height: none !important;
+              overflow: visible !important;
+              background: #ffffff !important;
             }
 
-            .print-preview-toolbar,
-            .print-preview-background {
-              background: white !important;
+            html {
+              height: auto !important;
+              overflow: visible !important;
             }
 
             .print-preview-toolbar {
@@ -1435,6 +932,22 @@ const PrintPreview = ({
             .print-preview-background {
               padding: 0 !important;
               min-height: 0 !important;
+              background: #ffffff !important;
+            }
+
+            .print-paper {
+              width: 100% !important;
+              min-height: 0 !important;
+              margin: 0 !important;
+              padding: 0 !important;
+              box-shadow: none !important;
+            }
+
+            /* keep badge / avatar / table-header colours */
+            .print-paper,
+            .print-paper * {
+              -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
             }
 
             .print-section {
@@ -1452,28 +965,8 @@ const PrintPreview = ({
           }
         `}
       </style>
-    </Box>
-  );
-};
-
-/* ============================================================
-   PRINT ROW
-============================================================ */
-
-const PrintRow = ({
-  label,
-  value,
-}) => {
-  return (
-    <div className="print-row">
-      <span className="print-row-label">
-        {label}
-      </span>
-
-      <span className="print-row-value">
-        {value || "—"}
-      </span>
-    </div>
+    </Box>,
+    document.body
   );
 };
 
@@ -1485,33 +978,14 @@ const FamilyHeadDetailsPage = () => {
   const { headId } = useParams();
   const navigate = useNavigate();
 
-  const [head, setHead] =
-    useState(null);
-
-  const [members, setMembers] =
-    useState([]);
-
-  const [
-    relationships,
-    setRelationships,
-  ] = useState([]);
-
-  const [wards, setWards] =
-    useState([]);
-
-  const [grades, setGrades] =
-    useState([]);
-
-  const [families, setFamilies] =
-    useState([]);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const [
-    showPrintPreview,
-    setShowPrintPreview,
-  ] = useState(false);
+  const [head, setHead] = useState(null);
+  const [members, setMembers] = useState([]);
+  const [relationships, setRelationships] = useState([]);
+  const [wards, setWards] = useState([]);
+  const [grades, setGrades] = useState([]);
+  const [families, setFamilies] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showPrintPreview, setShowPrintPreview] = useState(false);
 
   /* ==========================================================
      FETCH
@@ -1519,6 +993,7 @@ const FamilyHeadDetailsPage = () => {
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [headId]);
 
   const fetchData = async () => {
@@ -1541,47 +1016,15 @@ const FamilyHeadDetailsPage = () => {
         listFamilies(),
       ]);
 
-      setHead(
-        headResponse?.data ||
-          headResponse ||
-          null
-      );
-
-      setMembers(
-        getArrayData(
-          membersResponse
-        )
-      );
-
-      setRelationships(
-        getArrayData(
-          relationshipsResponse
-        )
-      );
-
-      setWards(
-        getArrayData(wardsResponse)
-      );
-
-      setGrades(
-        getArrayData(gradesResponse)
-      );
-
-      setFamilies(
-        getArrayData(
-          familiesResponse
-        )
-      );
+      setHead(headResponse?.data || headResponse || null);
+      setMembers(getArrayData(membersResponse));
+      setRelationships(getArrayData(relationshipsResponse));
+      setWards(getArrayData(wardsResponse));
+      setGrades(getArrayData(gradesResponse));
+      setFamilies(getArrayData(familiesResponse));
     } catch (error) {
-      console.error(
-        "Error fetching family head:",
-        error
-      );
-
-      window.alert(
-        "Failed to load family head details."
-      );
-
+      console.error("Error fetching family head:", error);
+      window.alert("Failed to load family head details.");
       navigate("/family-heads");
     } finally {
       setLoading(false);
@@ -1594,108 +1037,49 @@ const FamilyHeadDetailsPage = () => {
 
   const family = useMemo(() => {
     if (!head) return null;
-
     const familyId =
-      typeof head.family === "object"
-        ? head.family?.id
-        : head.family;
-
+      typeof head.family === "object" ? head.family?.id : head.family;
     return (
-      families.find(
-        (item) =>
-          String(item.id) ===
-          String(familyId)
-      ) || null
+      families.find((item) => String(item.id) === String(familyId)) || null
     );
   }, [head, families]);
 
   const ward = useMemo(() => {
     if (!head) return null;
-
-    const wardId =
-      typeof head.ward === "object"
-        ? head.ward?.id
-        : head.ward;
-
-    return (
-      wards.find(
-        (item) =>
-          String(item.id) ===
-          String(wardId)
-      ) || null
-    );
+    const wardId = typeof head.ward === "object" ? head.ward?.id : head.ward;
+    return wards.find((item) => String(item.id) === String(wardId)) || null;
   }, [head, wards]);
 
   const grade = useMemo(() => {
     if (!head) return null;
-
     const gradeId =
-      typeof head.grade === "object"
-        ? head.grade?.id
-        : head.grade;
-
-    return (
-      grades.find(
-        (item) =>
-          String(item.id) ===
-          String(gradeId)
-      ) || null
-    );
+      typeof head.grade === "object" ? head.grade?.id : head.grade;
+    return grades.find((item) => String(item.id) === String(gradeId)) || null;
   }, [head, grades]);
 
   /* ==========================================================
-     RELATIONSHIP
+     RELATIONSHIP / PHONE
   ========================================================== */
 
-  const getRelationship = (
-    member
-  ) => {
-    const relationship =
-      member?.relationship;
+  const getRelationship = (member) => {
+    const relationship = member?.relationship;
+    if (!relationship) return "—";
 
-    if (!relationship) {
-      return "—";
-    }
+    if (typeof relationship === "object") return getObjectName(relationship);
 
-    if (
-      typeof relationship ===
-      "object"
-    ) {
-      return getObjectName(
-        relationship
-      );
-    }
-
-    const found =
-      relationships.find(
-        (item) =>
-          String(item?.id) ===
-          String(relationship)
-      );
-
-    return (
-      found?.name ||
-      found?.label ||
-      found?.title ||
-      "—"
+    const found = relationships.find(
+      (item) => String(item?.id) === String(relationship)
     );
+
+    return found?.name || found?.label || found?.title || "—";
   };
 
-  /* ==========================================================
-     MEMBER PHONE
-  ========================================================== */
-
-  const getMemberPhone = (
-    member
-  ) => {
-    return (
-      member?.mobile_no ||
-      member?.mobile ||
-      member?.phone_number ||
-      member?.phone ||
-      "—"
-    );
-  };
+  const getMemberPhone = (member) =>
+    member?.mobile_no ||
+    member?.mobile ||
+    member?.phone_number ||
+    member?.phone ||
+    "—";
 
   /* ==========================================================
      HEADER DATA
@@ -1704,36 +1088,23 @@ const FamilyHeadDetailsPage = () => {
   const familyName =
     family?.family_name ||
     head?.family_name ||
-    getObjectName(
-      head?.family
-    ) ||
+    getObjectName(head?.family) ||
     "—";
 
   const wardName =
     ward?.ward_name ||
     ward?.name ||
     head?.ward_name ||
-    getObjectName(
-      head?.ward
-    ) ||
+    getObjectName(head?.ward) ||
     "—";
 
   const gradeName =
-    grade?.name ||
-    head?.grade_name ||
-    getObjectName(
-      head?.grade
-    ) ||
-    "—";
+    grade?.name || head?.grade_name || getObjectName(head?.grade) || "—";
 
-  const headAge =
-    head?.age ??
-    getAge(head?.dob);
+  const headAge = head?.age ?? getAge(head?.dob);
 
   const memberSince =
-    head?.joining_date ||
-    head?.member_since ||
-    head?.membership_date;
+    head?.joining_date || head?.member_since || head?.membership_date;
 
   const address =
     head?.address ||
@@ -1748,50 +1119,28 @@ const FamilyHeadDetailsPage = () => {
       .join(", ");
 
   /* ==========================================================
-     LOADING
+     LOADING / NOT FOUND
   ========================================================== */
 
   if (loading) {
     return (
-      <Box
-        minH="100vh"
-        display="flex"
-        flexDirection="column"
-        bg="white"
-      >
+      <Box minH="100vh" display="flex" flexDirection="column" bg="white">
         <Navbar />
-
         <Center flex="1">
-          <Spinner
-            size="lg"
-            color={RED}
-          />
+          <Spinner size="lg" color={RED} />
         </Center>
-
         <Footer />
       </Box>
     );
   }
 
-  /* ==========================================================
-     NOT FOUND
-  ========================================================== */
-
   if (!head) {
     return (
-      <Box
-        minH="100vh"
-        display="flex"
-        flexDirection="column"
-      >
+      <Box minH="100vh" display="flex" flexDirection="column">
         <Navbar />
-
         <Center flex="1">
-          <Text color={TEXT}>
-            Family head not found.
-          </Text>
+          <Text color={TEXT}>Family head not found.</Text>
         </Center>
-
         <Footer />
       </Box>
     );
@@ -1808,25 +1157,15 @@ const FamilyHeadDetailsPage = () => {
         familyName={familyName}
         wardName={wardName}
         gradeName={gradeName}
-        memberSince={
-          memberSince
-        }
+        memberSince={memberSince}
         address={address}
         members={members}
-        getRelationship={
-          getRelationship
-        }
-        getMemberPhone={
-          getMemberPhone
-        }
+        getRelationship={getRelationship}
+        getMemberPhone={getMemberPhone}
         getAge={getAge}
         getInitials={getInitials}
         formatDate={formatDate}
-        onClose={() =>
-          setShowPrintPreview(
-            false
-          )
-        }
+        onClose={() => setShowPrintPreview(false)}
       />
     );
   }
@@ -1835,210 +1174,91 @@ const FamilyHeadDetailsPage = () => {
      PAGE
   ========================================================== */
 
+  const headImage = getHeadImage(head);
+
+  const outlineBtn = {
+    h: "40px",
+    px: "18px",
+    bg: "white",
+    color: RED,
+    border: "1px solid",
+    borderColor: RED,
+    borderRadius: "5px",
+    fontSize: "11px",
+    fontWeight: "500",
+  };
+
   return (
-    <Box
-      minH="100vh"
-      display="flex"
-      flexDirection="column"
-      bg={PAGE_BG}
-    >
+    <Box minH="100vh" display="flex" flexDirection="column" bg={PAGE_BG}>
       <Navbar />
 
       <Box
         flex="1"
-        px={{
-          base: "18px",
-          sm: "24px",
-          md: "30px",
-          lg: "42px",
-          xl: "48px",
-        }}
-        pt={{
-          base: "18px",
-          md: "20px",
-        }}
+        px={{ base: "18px", sm: "24px", md: "30px", lg: "42px", xl: "48px" }}
+        pt={{ base: "18px", md: "20px" }}
         pb="20px"
       >
-        <Box
-          maxW="1580px"
-          mx="auto"
-          width="100%"
-        >
-          {/* ==================================================
-              BREADCRUMB
-          ================================================== */}
-
-          <Flex
-            align="center"
-            gap="8px"
-            mb="10px"
-            fontSize="11px"
-          >
+        <Box maxW="1580px" mx="auto" width="100%">
+          {/* BREADCRUMB */}
+          <Flex align="center" gap="8px" mb="10px" fontSize="11px">
             <Text
               color="#667085"
               cursor="pointer"
-              onClick={() =>
-                navigate(
-                  "/family-heads"
-                )
-              }
+              onClick={() => navigate("/family-heads")}
             >
               Masters
             </Text>
-
-            <Text color="#A3ADBE">
-              /
-            </Text>
-
+            <Text color="#A3ADBE">/</Text>
             <Text
               color="#667085"
               cursor="pointer"
-              onClick={() =>
-                navigate(
-                  "/family-heads"
-                )
-              }
+              onClick={() => navigate("/family-heads")}
             >
               Family Head Master
             </Text>
-
-            <Text color="#A3ADBE">
-              /
-            </Text>
-
-            <Text color="#667085">
-              Family Head Details
-            </Text>
+            <Text color="#A3ADBE">/</Text>
+            <Text color="#667085">Family Head Details</Text>
           </Flex>
 
-          {/* ==================================================
-              HEADER
-          ================================================== */}
-
+          {/* HEADER */}
           <Flex
             justify="space-between"
-            align={{
-              base: "flex-start",
-              md: "center",
-            }}
+            align={{ base: "flex-start", md: "center" }}
             gap="15px"
             mb="12px"
-            flexDirection={{
-              base: "column",
-              md: "row",
-            }}
+            flexDirection={{ base: "column", md: "row" }}
           >
             <Box>
               <Heading
                 color={NAVY}
-                fontSize={{
-                  base: "25px",
-                  md: "29px",
-                  lg: "31px",
-                }}
+                fontSize={{ base: "25px", md: "29px", lg: "31px" }}
                 lineHeight="1.15"
                 fontWeight="700"
               >
                 Family Head Details
               </Heading>
 
-              <Text
-                color="#667085"
-                fontSize="11px"
-                mt="5px"
-              >
-                View family head profile,
-                parish membership and
-                dependent information.
+              <Text color="#667085" fontSize="11px" mt="5px">
+                View family head profile, parish membership and dependent
+                information.
               </Text>
             </Box>
 
-            <HStack
-              gap="10px"
-              flexWrap="wrap"
-            >
-              {/* BACK */}
-
-              <Button
-                h="40px"
-                px="18px"
-                bg="white"
-                color={RED}
-                border="1px solid"
-                borderColor={RED}
-                borderRadius="5px"
-                fontSize="11px"
-                fontWeight="500"
-                onClick={() =>
-                  navigate(
-                    "/family-heads"
-                  )
-                }
-              >
-                <LuArrowLeft
-                  size={17}
-                />
-
-                <Text ml="6px">
-                  Back
-                </Text>
+            <HStack gap="10px" flexWrap="wrap">
+              <Button {...outlineBtn} onClick={() => navigate("/family-heads")}>
+                <LuArrowLeft size={17} />
+                <Text ml="6px">Back</Text>
               </Button>
 
-              {/* PRINT */}
-
-              <Button
-                h="40px"
-                px="18px"
-                bg="white"
-                color={RED}
-                border="1px solid"
-                borderColor={RED}
-                borderRadius="5px"
-                fontSize="11px"
-                fontWeight="500"
-                onClick={() =>
-                  setShowPrintPreview(
-                    true
-                  )
-                }
-              >
-                <LuPrinter
-                  size={17}
-                />
-
-                <Text ml="6px">
-                  Print
-                </Text>
+              <Button {...outlineBtn} onClick={() => setShowPrintPreview(true)}>
+                <LuPrinter size={17} />
+                <Text ml="6px">Print</Text>
               </Button>
 
-              {/* PDF */}
-
-              <Button
-                h="40px"
-                px="18px"
-                bg="white"
-                color={RED}
-                border="1px solid"
-                borderColor={RED}
-                borderRadius="5px"
-                fontSize="11px"
-                fontWeight="500"
-                onClick={() =>
-                  setShowPrintPreview(
-                    true
-                  )
-                }
-              >
-                <LuFileDown
-                  size={17}
-                />
-
-                <Text ml="6px">
-                  Generate PDF
-                </Text>
+              <Button {...outlineBtn} onClick={() => setShowPrintPreview(true)}>
+                <LuFileDown size={17} />
+                <Text ml="6px">Generate PDF</Text>
               </Button>
-
-              {/* EDIT */}
 
               <Button
                 h="40px"
@@ -2048,45 +1268,22 @@ const FamilyHeadDetailsPage = () => {
                 borderRadius="5px"
                 fontSize="11px"
                 fontWeight="500"
-                onClick={() =>
-                  navigate(
-                    `/family-heads/${headId}/edit`
-                  )
-                }
-                _hover={{
-                  bg: RED_DARK,
-                }}
+                onClick={() => navigate(`/family-heads/${headId}/edit`)}
+                _hover={{ bg: RED_DARK }}
               >
-                <LuPencil
-                  size={17}
-                />
-
-                <Text ml="6px">
-                  Edit Family Head
-                </Text>
+                <LuPencil size={17} />
+                <Text ml="6px">Edit Family Head</Text>
               </Button>
             </HStack>
           </Flex>
 
-          {/* ==================================================
-              TWO COLUMN
-          ================================================== */}
-
+          {/* TWO COLUMN */}
           <Grid
-            templateColumns={{
-              base: "1fr",
-              lg: "410px 1fr",
-            }}
-            gap={{
-              base: "14px",
-              lg: "26px",
-            }}
+            templateColumns={{ base: "1fr", lg: "410px 1fr" }}
+            gap={{ base: "14px", lg: "26px" }}
             alignItems="start"
           >
-            {/* =================================================
-                LEFT CARD
-            ================================================= */}
-
+            {/* LEFT CARD */}
             <Box
               bg="white"
               border="1px solid"
@@ -2095,38 +1292,15 @@ const FamilyHeadDetailsPage = () => {
               px="28px"
               py="16px"
             >
-              <VStack
-                gap="7px"
-                align="center"
-              >
-                <Avatar.Root
-                  size="2xl"
-                >
-                  {(
-                    head?.family_image ||
-                    head?.image ||
-                    head?.photo ||
-                    head?.image_url
-                  ) ? (
+              <VStack gap="7px" align="center">
+                <Avatar.Root size="2xl">
+                  {headImage ? (
                     <Avatar.Image
-                      src={
-                        head?.family_image ||
-                        head?.image ||
-                        head?.photo ||
-                        head?.image_url
-                      }
-                      alt={
-                        head?.name ||
-                        "Family Head"
-                      }
+                      src={headImage}
+                      alt={head?.name || "Family Head"}
                     />
                   ) : null}
-
-                  <Avatar.Fallback>
-                    {getInitials(
-                      head?.name
-                    )}
-                  </Avatar.Fallback>
+                  <Avatar.Fallback>{getInitials(head?.name)}</Avatar.Fallback>
                 </Avatar.Root>
 
                 <Heading
@@ -2136,8 +1310,7 @@ const FamilyHeadDetailsPage = () => {
                   fontWeight="700"
                   textAlign="center"
                 >
-                  {head?.name ||
-                    "Family Head"}
+                  {head?.name || "Family Head"}
                 </Heading>
 
                 <Flex
@@ -2149,18 +1322,9 @@ const FamilyHeadDetailsPage = () => {
                   flexWrap="wrap"
                   textAlign="center"
                 >
-                  <Text>
-                    {familyName}
-                  </Text>
-
-                  <Text>
-                    •
-                  </Text>
-
-                  <Text>
-                    {head?.house_name ||
-                      "—"}
-                  </Text>
+                  <Text>{familyName}</Text>
+                  <Text>•</Text>
+                  <Text>{head?.house_name || "—"}</Text>
                 </Flex>
 
                 <Badge
@@ -2169,22 +1333,10 @@ const FamilyHeadDetailsPage = () => {
                   gap="7px"
                   px="12px"
                   py="6px"
-                  bg={
-                    head?.is_active
-                      ? "#E9F8ED"
-                      : "#EEEEEE"
-                  }
+                  bg={head?.is_active ? "#E9F8ED" : "#EEEEEE"}
                   border="1px solid"
-                  borderColor={
-                    head?.is_active
-                      ? "#B9E7C4"
-                      : "#D8D8D8"
-                  }
-                  color={
-                    head?.is_active
-                      ? "#25813B"
-                      : "#666666"
-                  }
+                  borderColor={head?.is_active ? "#B9E7C4" : "#D8D8D8"}
+                  color={head?.is_active ? "#25813B" : "#666666"}
                   borderRadius="5px"
                   fontSize="11px"
                   fontWeight="500"
@@ -2194,241 +1346,114 @@ const FamilyHeadDetailsPage = () => {
                     w="10px"
                     h="10px"
                     borderRadius="full"
-                    bg={
-                      head?.is_active
-                        ? "#16A34A"
-                        : "#777777"
-                    }
+                    bg={head?.is_active ? "#16A34A" : "#777777"}
                   />
-
-                  {head?.is_active
-                    ? "Active"
-                    : "Inactive"}
+                  {head?.is_active ? "Active" : "Inactive"}
                 </Badge>
               </VStack>
 
-              <Box
-                h="1px"
-                bg="#E4E9F1"
-                my="14px"
-              />
+              <Box h="1px" bg="#E4E9F1" my="14px" />
 
-              <VStack
-                align="stretch"
-                gap="13px"
-              >
+              <VStack align="stretch" gap="13px">
                 <InfoRow
-                  icon={
-                    <LuMapPin
-                      size={22}
-                    />
-                  }
+                  icon={<LuMapPin size={22} />}
                   label="Ward"
                   value={wardName}
                   width="92px"
                 />
-
                 <InfoRow
-                  icon={
-                    <LuMedal
-                      size={22}
-                    />
-                  }
+                  icon={<LuMedal size={22} />}
                   label="Grade"
                   value={gradeName}
                   width="92px"
                 />
-
                 <InfoRow
-                  icon={
-                    <LuCalendarDays
-                      size={22}
-                    />
-                  }
+                  icon={<LuCalendarDays size={22} />}
                   label="Member Since"
-                  value={
-                    memberSince
-                      ? formatDate(
-                          memberSince
-                        )
-                      : "—"
-                  }
+                  value={memberSince ? formatDate(memberSince) : "—"}
                   width="92px"
                 />
-
                 <InfoRow
-                  icon={
-                    <LuMail
-                      size={22}
-                    />
-                  }
+                  icon={<LuMail size={22} />}
                   label="Email"
-                  value={
-                    head?.email
-                  }
+                  value={head?.email}
                   width="92px"
                 />
-
                 <InfoRow
-                  icon={
-                    <LuPhone
-                      size={22}
-                    />
-                  }
+                  icon={<LuPhone size={22} />}
                   label="Mobile Number"
-                  value={
-                    head?.mobile_no ||
-                    head?.phone_no ||
-                    head?.phone_number
-                  }
+                  value={head?.mobile_no || head?.phone_no || head?.phone_number}
                   width="92px"
                 />
               </VStack>
             </Box>
 
-            {/* =================================================
-                RIGHT
-            ================================================= */}
-
-            <VStack
-              align="stretch"
-              gap="8px"
-            >
+            {/* RIGHT */}
+            <VStack align="stretch" gap="8px">
               {/* PERSONAL */}
-
-              <SectionCard
-                title="Personal & Family"
-                icon={
-                  <LuUser
-                    size={21}
-                  />
-                }
-              >
+              <SectionCard title="Personal & Family" icon={<LuUser size={21} />}>
                 <Grid
-                  templateColumns={{
-                    base: "1fr",
-                    md: "repeat(3, 1fr)",
-                  }}
+                  templateColumns={{ base: "1fr", md: "repeat(3, 1fr)" }}
                   gap="0"
                 >
                   <Box
-                    pr={{
-                      md: "22px",
-                    }}
-                    borderRight={{
-                      md: "1px solid #E0E6EF",
-                    }}
+                    pr={{ md: "22px" }}
+                    borderRight={{ md: "1px solid #E0E6EF" }}
                   >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
                         label="Baptism Name"
-                        value={
-                          head?.baptismal_name ||
-                          head?.baptism_name
-                        }
+                        value={head?.baptismal_name || head?.baptism_name}
                         width="92px"
                       />
-
-                      <InfoRow
-                        label="Gender"
-                        value={
-                          head?.gender
-                        }
-                        width="92px"
-                      />
-
+                      <InfoRow label="Gender" value={head?.gender} width="92px" />
                       <InfoRow
                         label="Date of Birth"
-                        value={
-                          head?.dob
-                            ? formatDate(
-                                head.dob
-                              )
-                            : "—"
-                        }
+                        value={head?.dob ? formatDate(head.dob) : "—"}
                         width="92px"
                       />
                     </VStack>
                   </Box>
 
                   <Box
-                    px={{
-                      md: "22px",
-                    }}
-                    py={{
-                      base: "10px",
-                      md: "0",
-                    }}
-                    borderRight={{
-                      md: "1px solid #E0E6EF",
-                    }}
+                    px={{ md: "22px" }}
+                    py={{ base: "10px", md: "0" }}
+                    borderRight={{ md: "1px solid #E0E6EF" }}
                   >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
                         label="Age"
-                        value={
-                          headAge !==
-                          "—"
-                            ? `${headAge} Years`
-                            : "—"
-                        }
+                        value={headAge !== "—" ? `${headAge} Years` : "—"}
                         width="92px"
                       />
-
                       <InfoRow
                         label="Blood Group"
-                        value={
-                          head?.blood_group
-                        }
+                        value={head?.blood_group}
                         width="92px"
                       />
-
                       <InfoRow
                         label="Marital Status"
-                        value={
-                          head?.marital_status
-                        }
+                        value={head?.marital_status}
                         width="92px"
                       />
                     </VStack>
                   </Box>
 
-                  <Box
-                    pl={{
-                      md: "22px",
-                    }}
-                  >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                  <Box pl={{ md: "22px" }}>
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
                         label="Spouse Name"
-                        value={
-                          head?.spouse_name
-                        }
+                        value={head?.spouse_name}
                         width="92px"
                       />
-
                       <InfoRow
                         label="Father Name"
-                        value={
-                          head?.father_name
-                        }
+                        value={head?.father_name}
                         width="92px"
                       />
-
                       <InfoRow
                         label="Mother Name"
-                        value={
-                          head?.mother_name
-                        }
+                        value={head?.mother_name}
                         width="92px"
                       />
                     </VStack>
@@ -2437,83 +1462,42 @@ const FamilyHeadDetailsPage = () => {
               </SectionCard>
 
               {/* CONTACT */}
-
               <SectionCard
                 title="Contact & Address"
-                icon={
-                  <LuMapPin
-                    size={21}
-                  />
-                }
+                icon={<LuMapPin size={21} />}
               >
                 <Grid
-                  templateColumns={{
-                    base: "1fr",
-                    md: "1fr 1.3fr",
-                  }}
+                  templateColumns={{ base: "1fr", md: "1fr 1.3fr" }}
                   gap="0"
                 >
-                  <Box
-                    pr={{
-                      md: "25px",
-                    }}
-                  >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                  <Box pr={{ md: "25px" }}>
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
                         label="House Name"
-                        value={
-                          head?.house_name
-                        }
+                        value={head?.house_name}
                         width="92px"
                       />
-
-                      <InfoRow
-                        label="Ward"
-                        value={
-                          wardName
-                        }
-                        width="92px"
-                      />
+                      <InfoRow label="Ward" value={wardName} width="92px" />
                     </VStack>
                   </Box>
 
-                  <Box
-                    pl={{
-                      md: "25px",
-                    }}
-                  >
-                    <Flex
-                      align="flex-start"
-                      gap="10px"
-                    >
-                      <Box
-                        color={RED}
-                      >
-                        <LuMapPin
-                          size={21}
-                        />
+                  <Box pl={{ md: "25px" }}>
+                    <Flex align="flex-start" gap="10px">
+                      <Box color={RED}>
+                        <LuMapPin size={21} />
                       </Box>
 
                       <Box>
-                        <Text
-                          fontSize="11px"
-                          color={TEXT}
-                          mb="3px"
-                        >
+                        <Text fontSize="11px" color={TEXT} mb="3px">
                           Address
                         </Text>
-
                         <Text
                           fontSize="11px"
                           color={NAVY}
                           fontWeight="500"
                           lineHeight="1.5"
                         >
-                          {address ||
-                            "—"}
+                          {address || "—"}
                         </Text>
                       </Box>
                     </Flex>
@@ -2522,184 +1506,94 @@ const FamilyHeadDetailsPage = () => {
               </SectionCard>
 
               {/* SACRAMENTS */}
-
               <SectionCard
                 title="Sacraments, Education & Parish"
-                icon={
-                  <LuBookOpen
-                    size={21}
-                  />
-                }
+                icon={<LuBookOpen size={21} />}
               >
                 <Grid
-                  templateColumns={{
-                    base: "1fr",
-                    md: "repeat(4, 1fr)",
-                  }}
+                  templateColumns={{ base: "1fr", md: "repeat(4, 1fr)" }}
                   gap="0"
                 >
                   <Box
-                    pr={{
-                      md: "18px",
-                    }}
-                    borderRight={{
-                      md: "1px solid #E0E6EF",
-                    }}
+                    pr={{ md: "18px" }}
+                    borderRight={{ md: "1px solid #E0E6EF" }}
                   >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
-                        icon={
-                          <LuCalendarDays
-                            size={18}
-                          />
-                        }
+                        icon={<LuCalendarDays size={18} />}
                         label="Date of Baptism"
                         value={
                           head?.date_of_baptism
-                            ? formatDate(
-                                head.date_of_baptism
-                              )
+                            ? formatDate(head.date_of_baptism)
                             : "—"
                         }
                         width="92px"
                       />
-
                       <InfoRow
-                        icon={
-                          <LuHouse
-                            size={18}
-                          />
-                        }
+                        icon={<LuHouse size={18} />}
                         label="Parish of Baptism"
-                        value={
-                          head?.parish_of_baptism
-                        }
+                        value={head?.parish_of_baptism}
                         width="92px"
                       />
                     </VStack>
                   </Box>
 
                   <Box
-                    px={{
-                      md: "18px",
-                    }}
-                    borderRight={{
-                      md: "1px solid #E0E6EF",
-                    }}
+                    px={{ md: "18px" }}
+                    borderRight={{ md: "1px solid #E0E6EF" }}
                   >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
-                        icon={
-                          <LuCalendarDays
-                            size={18}
-                          />
-                        }
+                        icon={<LuCalendarDays size={18} />}
                         label="Joining Date"
                         value={
                           head?.joining_date
-                            ? formatDate(
-                                head.joining_date
-                              )
+                            ? formatDate(head.joining_date)
                             : "—"
                         }
                         width="92px"
                       />
-
                       <InfoRow
-                        icon={
-                          <LuArrowLeftRight
-                            size={18}
-                          />
-                        }
+                        icon={<LuArrowLeftRight size={18} />}
                         label="Transferred From"
-                        value={
-                          head?.transferred_from
-                        }
+                        value={head?.transferred_from}
                         width="92px"
                       />
                     </VStack>
                   </Box>
 
                   <Box
-                    px={{
-                      md: "18px",
-                    }}
-                    borderRight={{
-                      md: "1px solid #E0E6EF",
-                    }}
+                    px={{ md: "18px" }}
+                    borderRight={{ md: "1px solid #E0E6EF" }}
                   >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
-                        icon={
-                          <LuGraduationCap
-                            size={18}
-                          />
-                        }
+                        icon={<LuGraduationCap size={18} />}
                         label="Educational Qualification"
-                        value={
-                          head?.educational_qualification
-                        }
+                        value={head?.educational_qualification}
                         width="92px"
                       />
-
                       <InfoRow
-                        icon={
-                          <LuBookOpen
-                            size={18}
-                          />
-                        }
+                        icon={<LuBookOpen size={18} />}
                         label="Sunday School Qualification"
-                        value={
-                          head?.sunday_school_qualification
-                        }
+                        value={head?.sunday_school_qualification}
                         width="92px"
                       />
                     </VStack>
                   </Box>
 
-                  <Box
-                    pl={{
-                      md: "18px",
-                    }}
-                  >
-                    <VStack
-                      align="stretch"
-                      gap="7px"
-                    >
+                  <Box pl={{ md: "18px" }}>
+                    <VStack align="stretch" gap="7px">
                       <InfoRow
-                        icon={
-                          <LuBriefcaseBusiness
-                            size={18}
-                          />
-                        }
+                        icon={<LuBriefcaseBusiness size={18} />}
                         label="Profession"
-                        value={
-                          head?.profession
-                        }
+                        value={head?.profession}
                         width="92px"
                       />
-
                       <InfoRow
-                        icon={
-                          <LuUser
-                            size={18}
-                          />
-                        }
+                        icon={<LuUser size={18} />}
                         label="Status"
-                        value={
-                          head?.is_active
-                            ? "Active"
-                            : "Inactive"
-                        }
+                        value={head?.is_active ? "Active" : "Inactive"}
                         width="92px"
                       />
                     </VStack>
@@ -2707,10 +1601,7 @@ const FamilyHeadDetailsPage = () => {
                 </Grid>
               </SectionCard>
 
-              {/* =================================================
-                  DEPENDENTS
-              ================================================= */}
-
+              {/* DEPENDENTS */}
               <Box
                 bg="white"
                 border="1px solid"
@@ -2719,223 +1610,109 @@ const FamilyHeadDetailsPage = () => {
                 px="10px"
                 py="8px"
               >
-                <Flex
-                  align="center"
-                  gap="8px"
-                  mb="7px"
-                  px="2px"
-                >
-                  <Text
-                    color={NAVY}
-                    fontSize="16px"
-                    fontWeight="700"
-                  >
+                <Flex align="center" gap="8px" mb="7px" px="2px">
+                  <Text color={NAVY} fontSize="16px" fontWeight="700">
                     Dependents
                   </Text>
 
-                  <Text
-                    color="#6C7890"
-                    fontSize="10px"
-                  >
-                    {members.length}{" "}
-                    family members
-                    linked to this family
-                    head
+                  <Text color="#6C7890" fontSize="10px">
+                    {members.length} family members linked to this family head
                   </Text>
                 </Flex>
 
                 {members.length === 0 ? (
-                  <Box
-                    py="18px"
-                    textAlign="center"
-                  >
-                    <Text
-                      fontSize="11px"
-                      color={MUTED}
-                    >
-                      No dependent records
-                      found.
+                  <Box py="18px" textAlign="center">
+                    <Text fontSize="11px" color={MUTED}>
+                      No dependent records found.
                     </Text>
                   </Box>
                 ) : (
                   <Grid
-                    templateColumns={{
-                      base: "1fr",
-                      md: "repeat(2, 1fr)",
-                    }}
+                    templateColumns={{ base: "1fr", md: "repeat(2, 1fr)" }}
                     gap="8px"
                   >
-                    {members.map(
-                      (
-                        member,
-                        index
-                      ) => {
-                        const memberName =
-                          member?.name ||
-                          "Unnamed";
+                    {members.map((member, index) => {
+                      const memberName = member?.name || "Unnamed";
+                      const relation = getRelationship(member);
+                      const age = member?.age ?? getAge(member?.dob);
+                      const phone = getMemberPhone(member);
+                      const memberImage =
+                        member?.image_url || member?.image || member?.photo;
 
-                        const relation =
-                          getRelationship(
-                            member
-                          );
+                      return (
+                        <Box
+                          key={member?.id || index}
+                          border="1px solid"
+                          borderColor="#DCE4EF"
+                          borderRadius="7px"
+                          px="12px"
+                          py="7px"
+                          bg="white"
+                        >
+                          <Flex align="center" gap="10px">
+                            <Avatar.Root size="md" flexShrink="0">
+                              <Avatar.Fallback
+                                bg="#EEF2FF"
+                                color={NAVY}
+                                fontSize="13px"
+                                fontWeight="600"
+                              >
+                                {getInitials(memberName)}
+                              </Avatar.Fallback>
 
-                        const age =
-                          member?.age ??
-                          getAge(
-                            member?.dob
-                          );
+                              {memberImage ? (
+                                <Avatar.Image src={memberImage} />
+                              ) : null}
+                            </Avatar.Root>
 
-                        const phone =
-                          getMemberPhone(
-                            member
-                          );
+                            <Box flex="1" minW="0">
+                              <Text color={NAVY} fontSize="11px" fontWeight="700">
+                                {memberName}
+                              </Text>
 
-                        return (
-                          <Box
-                            key={
-                              member?.id ||
-                              index
-                            }
-                            border="1px solid"
-                            borderColor="#DCE4EF"
-                            borderRadius="7px"
-                            px="12px"
-                            py="7px"
-                            bg="white"
-                          >
-                            <Flex
-                              align="center"
-                              gap="10px"
+                              <Badge
+                                mt="2px"
+                                bg="#EEF5FF"
+                                border="1px solid #D5E4FF"
+                                color="#2864C7"
+                                borderRadius="4px"
+                                px="6px"
+                                py="2px"
+                                fontSize="9px"
+                                fontWeight="500"
+                              >
+                                {relation}
+                              </Badge>
+                            </Box>
+
+                            <Box
+                              minW="110px"
+                              borderLeft="1px solid #E1E6EE"
+                              pl="12px"
                             >
-                              <Avatar.Root
-                                size="md"
-                                flexShrink="0"
-                              >
-                                <Avatar.Fallback
-                                  bg="#EEF2FF"
-                                  color={
-                                    NAVY
-                                  }
-                                  fontSize="13px"
-                                  fontWeight="600"
-                                >
-                                  {getInitials(
-                                    memberName
-                                  )}
-                                </Avatar.Fallback>
-
-                                {(
-                                  member?.image_url ||
-                                  member?.image ||
-                                  member?.photo
-                                ) ? (
-                                  <Avatar.Image
-                                    src={
-                                      member?.image_url ||
-                                      member?.image ||
-                                      member?.photo
-                                    }
-                                  />
-                                ) : null}
-                              </Avatar.Root>
-
-                              <Box
-                                flex="1"
-                                minW="0"
-                              >
-                                <Text
-                                  color={
-                                    NAVY
-                                  }
-                                  fontSize="11px"
-                                  fontWeight="700"
-                                >
-                                  {
-                                    memberName
-                                  }
+                              <Flex align="center" gap="6px" mb="5px">
+                                <LuUser size={15} color={NAVY} />
+                                <Text fontSize="10px" color={TEXT}>
+                                  {age !== "—" ? `${age} Years` : "—"}
                                 </Text>
+                              </Flex>
 
-                                <Badge
-                                  mt="2px"
-                                  bg="#EEF5FF"
-                                  border="1px solid #D5E4FF"
-                                  color="#2864C7"
-                                  borderRadius="4px"
-                                  px="6px"
-                                  py="2px"
-                                  fontSize="9px"
-                                  fontWeight="500"
-                                >
-                                  {
-                                    relation
-                                  }
-                                </Badge>
-                              </Box>
-
-                              <Box
-                                minW="110px"
-                                borderLeft="1px solid #E1E6EE"
-                                pl="12px"
-                              >
-                                <Flex
-                                  align="center"
-                                  gap="6px"
-                                  mb="5px"
-                                >
-                                  <LuUser
-                                    size={15}
-                                    color={
-                                      NAVY
-                                    }
-                                  />
-
-                                  <Text
-                                    fontSize="10px"
-                                    color={
-                                      TEXT
-                                    }
-                                  >
-                                    {age !==
-                                    "—"
-                                      ? `${age} Years`
-                                      : "—"}
-                                  </Text>
-                                </Flex>
-
-                                <Flex
-                                  align="center"
-                                  gap="6px"
-                                >
-                                  <LuPhone
-                                    size={15}
-                                    color={
-                                      NAVY
-                                    }
-                                  />
-
-                                  <Text
-                                    fontSize="10px"
-                                    color={
-                                      TEXT
-                                    }
-                                  >
-                                    {phone}
-                                  </Text>
-                                </Flex>
-                              </Box>
-                            </Flex>
-                          </Box>
-                        );
-                      }
-                    )}
+                              <Flex align="center" gap="6px">
+                                <LuPhone size={15} color={NAVY} />
+                                <Text fontSize="10px" color={TEXT}>
+                                  {phone}
+                                </Text>
+                              </Flex>
+                            </Box>
+                          </Flex>
+                        </Box>
+                      );
+                    })}
                   </Grid>
                 )}
               </Box>
 
-              {/* =================================================
-                  RECORD INFORMATION
-              ================================================= */}
-
+              {/* RECORD INFORMATION */}
               <Box
                 bg="white"
                 border="1px solid"
@@ -2945,28 +1722,15 @@ const FamilyHeadDetailsPage = () => {
                 py="9px"
               >
                 <Grid
-                  templateColumns={{
-                    base: "1fr",
-                    md: "1fr 1fr 1fr",
-                  }}
+                  templateColumns={{ base: "1fr", md: "1fr 1fr 1fr" }}
                   alignItems="center"
                   gap="10px"
                 >
-                  <Flex
-                    align="center"
-                    gap="10px"
-                  >
+                  <Flex align="center" gap="10px">
                     <Box color="#175CD3">
-                      <LuInfo
-                        size={22}
-                      />
+                      <LuInfo size={22} />
                     </Box>
-
-                    <Text
-                      fontSize="12px"
-                      fontWeight="700"
-                      color={NAVY}
-                    >
+                    <Text fontSize="12px" fontWeight="700" color={NAVY}>
                       Record Information
                     </Text>
                   </Flex>
@@ -2974,37 +1738,18 @@ const FamilyHeadDetailsPage = () => {
                   <Flex
                     align="center"
                     gap="9px"
-                    borderLeft={{
-                      md: "1px solid #DDE4EE",
-                    }}
-                    pl={{
-                      md: "24px",
-                    }}
+                    borderLeft={{ md: "1px solid #DDE4EE" }}
+                    pl={{ md: "24px" }}
                   >
                     <Box color={NAVY}>
-                      <LuCalendarDays
-                        size={20}
-                      />
+                      <LuCalendarDays size={20} />
                     </Box>
-
                     <Box>
-                      <Text
-                        fontSize="9px"
-                        color={MUTED}
-                      >
+                      <Text fontSize="9px" color={MUTED}>
                         Created on
                       </Text>
-
-                      <Text
-                        fontSize="10px"
-                        color={NAVY}
-                        fontWeight="500"
-                      >
-                        {head?.created_at
-                          ? formatDate(
-                              head.created_at
-                            )
-                          : "—"}
+                      <Text fontSize="10px" color={NAVY} fontWeight="500">
+                        {head?.created_at ? formatDate(head.created_at) : "—"}
                       </Text>
                     </Box>
                   </Flex>
@@ -3012,37 +1757,18 @@ const FamilyHeadDetailsPage = () => {
                   <Flex
                     align="center"
                     gap="9px"
-                    borderLeft={{
-                      md: "1px solid #DDE4EE",
-                    }}
-                    pl={{
-                      md: "24px",
-                    }}
+                    borderLeft={{ md: "1px solid #DDE4EE" }}
+                    pl={{ md: "24px" }}
                   >
                     <Box color={NAVY}>
-                      <LuUser
-                        size={20}
-                      />
+                      <LuUser size={20} />
                     </Box>
-
                     <Box>
-                      <Text
-                        fontSize="9px"
-                        color={MUTED}
-                      >
+                      <Text fontSize="9px" color={MUTED}>
                         Last updated
                       </Text>
-
-                      <Text
-                        fontSize="10px"
-                        color={NAVY}
-                        fontWeight="500"
-                      >
-                        {head?.updated_at
-                          ? formatDate(
-                              head.updated_at
-                            )
-                          : "Never"}
+                      <Text fontSize="10px" color={NAVY} fontWeight="500">
+                        {head?.updated_at ? formatDate(head.updated_at) : "Never"}
                       </Text>
                     </Box>
                   </Flex>
